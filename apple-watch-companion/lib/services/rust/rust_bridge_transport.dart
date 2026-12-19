@@ -1,21 +1,56 @@
 import 'dart:async';
-import 'dart:convert';
+import '../bridge_observation.dart';
 import '../bridge_transport.dart';
 import '../../l10n/strings.dart';
+import '../../models/native_watch_settings.dart';
 import 'rust_core_api.dart';
 
 /// Projects observed Rust facts into the same contract used by Android Binder.
 /// No native device UUID is a persisted pairing, and no BLE callback is IDS.
 final class RustBridgeTransport implements OwnedBridgeTransport {
+  static const Map<String, String> _watchNotificationSettingWireNames = {
+    'notificationIndicator': 'NOTIFICATION_INDICATOR',
+    'showSummaryWhenLocked': 'NOTIFICATION_SHOW_PREVIEWS',
+    'tapToShowFullNotification': 'NOTIFICATION_PRIVACY',
+    'coverToMute': 'COVER_TO_MUTE',
+  };
+  static final RegExp _sectionIdPattern = RegExp(r'^[A-Za-z0-9._-]{1,256}$');
+  static final RegExp _uuidPattern = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
+  static const Set<String> _validOperationStatuses = {
+    'HAL_ACCEPTED',
+    'IDS_QUEUED',
+    'APP_ACK_RECEIVED',
+    'APP_RESPONSE_RECEIVED',
+    'REJECTED',
+    'EXPIRED',
+    'FAILED',
+    'UNKNOWN',
+    'NATIVE_FACE_APPLIED',
+    'HAL_CONSUMED',
+  };
+  static final RegExp _controlCharsPattern = RegExp(r'[\x00-\x1f\x7f-\x9f]');
+  static final RegExp _multilineControlCharsPattern = RegExp(
+    r'[\x00-\x09\x0b-\x1f\x7f-\x9f]',
+  );
+  static const String _defaultTestSectionId =
+      'dev.applewatchandroid.companion.apple_watch_companion';
+  static const String _defaultTestSectionName = 'Watch Companion';
+  static const String _defaultTestTitle = 'Test Notification';
+  static const String _defaultTestMessage = 'Apple Watch Companion test alert';
+
   final CoreApi _api;
   late final StreamController<dynamic> _events;
   Timer? _poll;
   bool _closed = false;
+  bool _hasPublished = false;
   bool _initialConnectionChecked = false;
+  bool _operationalIdsAvailable = false;
   int _epoch = -1;
+  int _lastOperationSeq = 0;
   final Map<String, String> _discoveredIds = {};
   Map<String, dynamic> _connection = const {};
-  String? _lastPublication;
   final Duration? pollInterval;
 
   RustBridgeTransport(
@@ -24,7 +59,7 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
   }) {
     _events = StreamController<dynamic>.broadcast(
       onListen: () {
-        _lastPublication = null;
+        _hasPublished = false;
         refresh();
         final interval = pollInterval;
         if (interval != null) {
@@ -53,7 +88,7 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
       final epoch = snapshot['epoch'] as int? ?? 0;
       if (epoch != _epoch) {
         _epoch = epoch;
-        _discoveredIds.clear();
+        _lastOperationSeq = 0;
       }
       final watches = <Map<String, dynamic>>[];
       Map? selected;
@@ -63,10 +98,22 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
       )) {
         if (device is! Map ||
             device['id'] is! String ||
-            device['productType'] is! String ||
-            (device['productType'] as String).isEmpty ||
-            device['watchOs'] is! String ||
             device['rssi'] is! int) {
+          continue;
+        }
+        final rawProductType = device['productType'];
+        final rawWatchOs = device['watchOs'];
+        final rawDisplayName = device['displayName'];
+        final rawStrategy = device['strategy'];
+        if ((rawProductType != null && rawProductType is! String) ||
+            (rawWatchOs != null && rawWatchOs is! String) ||
+            (rawDisplayName != null && rawDisplayName is! String)) {
+          continue;
+        }
+        final productType = rawProductType as String? ?? '';
+        final watchOs = rawWatchOs as String? ?? '';
+        final displayName = (rawDisplayName as String?)?.trim() ?? '';
+        if (productType.isEmpty && displayName.isEmpty && rawStrategy is! int) {
           continue;
         }
         final id = device['id'] as String;
@@ -81,25 +128,30 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
           _discoveredIds[token] = id;
           watches.add({
             'token': token,
-            'productType': device['productType'],
-            'watchOs': device['watchOs'],
+            'productType': productType,
+            'watchOs': watchOs,
             'rssi': device['rssi'],
+            if (displayName.isNotEmpty) 'displayName': displayName,
+            if (rawStrategy is int) 'strategy': rawStrategy,
+            if (device['experimental'] is bool)
+              'experimental': device['experimental'],
+            if (device['authStyles'] is List)
+              'authStyles': device['authStyles'],
           });
         }
       }
       final bluetoothLink =
           phase == 'BLUETOOTH_LINK' || snapshot['pairingStreamOpen'] == true;
       final pairing = capabilities['pairing'] == true;
+      _operationalIdsAvailable = capabilities['operationalIds'] == true;
       final pairId = snapshot['pairId'] as String? ?? '';
       if (!_initialConnectionChecked &&
           (capabilities['adapterSelection'] != true ||
-              snapshot['adapterSelectionStatus'] != 'LOADING')) {
+              snapshot['adapterSelectionStatus'] == 'READY')) {
         _initialConnectionChecked = true;
         if (const {'linux', 'windows'}.contains(capabilities['platform']) &&
             pairId.isNotEmpty &&
             snapshot['operationalEligible'] == true &&
-            (capabilities['adapterSelection'] != true ||
-                snapshot['adapterSelectionStatus'] == 'READY') &&
             phase == 'IDLE') {
           _api.command({'method': 'resume'});
         }
@@ -118,6 +170,80 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
         'PIN_AUTHENTICATED' => 'BOND_REQUIRED',
         _ => phase,
       };
+      final coreGitRev = (snapshot['coreGitRev'] as String?)?.trim() ?? '';
+      final protocolFingerprint =
+          (snapshot['protocolFingerprint'] as String?)?.trim() ?? '';
+      final leLinkSummary =
+          (snapshot['leLinkSummary'] as String?)?.trim() ?? '';
+      final coreHeader = StringBuffer(
+        'Core ${snapshot['coreVersion'] ?? '—'} • API 1',
+      );
+      if (coreGitRev.isNotEmpty) {
+        coreHeader.write(' • rev $coreGitRev');
+      }
+      if (protocolFingerprint.isNotEmpty) {
+        coreHeader.write(' • jar $protocolFingerprint');
+      }
+      final selectedProduct = selected?['productType'] as String?;
+      final selectedDisplay = selected?['displayName'] as String?;
+      final desktopHealth = snapshot['health'] is Map
+          ? snapshot['health'] as Map
+          : null;
+      final healthFeatureEnabled =
+          (capabilities['features'] as Map?)?['health'] == true;
+      final desktopHistoryStatus =
+          desktopHealth != null &&
+              desktopHealth['healthHistoryStatus'] is String
+          ? desktopHealth['healthHistoryStatus'] as String
+          : (ready && healthFeatureEnabled ? 'IDLE' : null);
+      final desktopSyncCompletedAtMs =
+          ready &&
+              desktopHealth != null &&
+              desktopHealth['healthSyncCompletedAtMs'] is num &&
+              (desktopHealth['healthSyncCompletedAtMs'] as num) > 0
+          ? (desktopHealth['healthSyncCompletedAtMs'] as num).toInt()
+          : null;
+      final desktopSleep =
+          ready &&
+              desktopHealth != null &&
+              desktopHealth['sleep'] is Map &&
+              (desktopHealth['sleep'] as Map)['present'] == true
+          ? desktopHealth['sleep'] as Map
+          : null;
+      final desktopWatchSettings = _projectWatchSettingsMap(
+        snapshot['watchSettings'],
+      );
+      final flatWatchSettings = _projectFlatWatchSettings(snapshot);
+      bool? resolveLegacyNotificationBool(
+        String legacyKey,
+        String wireSetting,
+      ) {
+        if (snapshot[legacyKey] is bool) return snapshot[legacyKey] as bool;
+        final flat = snapshot['watchSetting_$wireSetting'];
+        if (flat is bool) return flat;
+        final nested = desktopWatchSettings?[wireSetting];
+        if (nested != null && nested['value'] is bool) {
+          return nested['value'] as bool;
+        }
+        return null;
+      }
+
+      final watchNotificationIndicator = resolveLegacyNotificationBool(
+        'watchNotificationIndicator',
+        'NOTIFICATION_INDICATOR',
+      );
+      final watchShowSummaryWhenLocked = resolveLegacyNotificationBool(
+        'watchShowSummaryWhenLocked',
+        'NOTIFICATION_SHOW_PREVIEWS',
+      );
+      final watchTapToShowFullNotification = resolveLegacyNotificationBool(
+        'watchTapToShowFullNotification',
+        'NOTIFICATION_PRIVACY',
+      );
+      final watchCoverToMute = resolveLegacyNotificationBool(
+        'watchCoverToMute',
+        'COVER_TO_MUTE',
+      );
       _publish({
         'bridgeAvailable': true,
         'identityKnown': true,
@@ -126,6 +252,52 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
         'features': capabilities['features'] is Map
             ? capabilities['features'] as Map
             : <String, bool>{},
+        'health': ?desktopHealth,
+        'healthHistoryStatus': ?desktopHistoryStatus,
+        if (ready && desktopHealth != null) ...{
+          'liveHeartRateActive': desktopHealth['liveHeartRateActive'] == true,
+          if (desktopHealth['liveHeartRateBpm'] is num)
+            'liveHeartRateBpm': desktopHealth['liveHeartRateBpm'],
+          if (desktopHealth['liveHeartRateTimestampMs'] is num)
+            'liveHeartRateTimestampMs':
+                desktopHealth['liveHeartRateTimestampMs'],
+          if (desktopHealth['liveHeartRateReceivedAtMs'] is num)
+            'liveHeartRateReceivedAtMs':
+                desktopHealth['liveHeartRateReceivedAtMs'],
+          'liveHeartRateSpeculative':
+              desktopHealth['liveHeartRateSpeculative'] == true,
+          if (desktopHealth['watchWorkoutTriggerStatus'] is String)
+            'watchWorkoutTriggerStatus':
+                desktopHealth['watchWorkoutTriggerStatus'],
+          'healthSyncCompletedAtMs': ?desktopSyncCompletedAtMs,
+        },
+        if (desktopSleep != null) ...{
+          'sleepPresent': true,
+          'sleepObservedAt': desktopHealth!['updatedAtMs'] ?? 0,
+          'sleepSessionStartMs': desktopSleep['sessionStartMs'],
+          'sleepSessionEndMs': desktopSleep['sessionEndMs'],
+          'sleepAsleepMinutes': desktopSleep['asleepMinutes'],
+          'sleepAwakeMinutes': desktopSleep['awakeMinutes'],
+          'sleepCoreMinutes': desktopSleep['coreMinutes'],
+          'sleepDeepMinutes': desktopSleep['deepMinutes'],
+          'sleepRemMinutes': desktopSleep['remMinutes'],
+          'sleepUnspecifiedMinutes':
+              desktopSleep['unspecifiedMinutes'] ??
+              desktopSleep['asleepUnspecifiedMinutes'] ??
+              0,
+          'sleepInBedPresent': desktopSleep['inBedPresent'] == true,
+          if (desktopSleep['inBedMinutes'] != null)
+            'sleepInBedMinutes': desktopSleep['inBedMinutes'],
+          'sleepWindowMinutes': desktopSleep['windowMinutes'],
+          'sleepMaskedUnionMinutes': desktopSleep['maskedUnionMinutes'],
+          'sleepWindowUncoveredMinutes': desktopSleep['uncoveredMinutes'] ?? 0,
+          'sleepStageOverlapMinutes': desktopSleep['overlapMinutes'] ?? 0,
+          'sleepDayBoundaryHour': desktopSleep['sleepDayBoundaryHour'] ?? 18,
+          if (desktopSleep['wakeDate'] is String)
+            'sleepWakeDate': desktopSleep['wakeDate'],
+          if (desktopSleep['boundaryStartDate'] is String)
+            'sleepBoundaryStartDate': desktopSleep['boundaryStartDate'],
+        },
         'bluetoothPermission': adapter == 'POWERED_ON',
         'discoveryAvailable': capabilities['discovery'] == true,
         'pairingAvailable': pairing,
@@ -145,6 +317,71 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
         'hasPair': pairId.isNotEmpty,
         'pairId': pairId,
         'connected': ready,
+        'softwareUpdate': snapshot['softwareUpdate'],
+        'faceCollectionEpoch': (snapshot['softwareUpdate'] as Map?)?['epoch'],
+        if (snapshot['activationChallengeId'] != null)
+          'activationChallengeId': snapshot['activationChallengeId'],
+        if (snapshot['activationTitle'] != null)
+          'activationTitle': snapshot['activationTitle'],
+        if (snapshot['activationMessage'] != null)
+          'activationMessage': snapshot['activationMessage'],
+        if (snapshot['activationFields'] != null)
+          'activationFields': snapshot['activationFields'],
+        if (snapshot.containsKey('aboutObservedAt'))
+          'aboutObservedAt': snapshot['aboutObservedAt'],
+        if (snapshot.containsKey('batteryLevel'))
+          'batteryLevel': snapshot['batteryLevel'],
+        if (snapshot.containsKey('isCharging'))
+          'isCharging': snapshot['isCharging'],
+        if (snapshot.containsKey('chargingObserved'))
+          'chargingObserved': snapshot['chargingObserved'],
+        if (snapshot.containsKey('availableStorageBytes'))
+          'availableStorageBytes': snapshot['availableStorageBytes'],
+        if (snapshot.containsKey('numberOfApps'))
+          'numberOfApps': snapshot['numberOfApps'],
+        if (snapshot.containsKey('numberOfSongs'))
+          'numberOfSongs': snapshot['numberOfSongs'],
+        if (snapshot.containsKey('numberOfPhotos'))
+          'numberOfPhotos': snapshot['numberOfPhotos'],
+        if (snapshot.containsKey('purgeableSpaceBytes'))
+          'purgeableSpaceBytes': snapshot['purgeableSpaceBytes'],
+        if (snapshot.containsKey('userDeletableSpaceBytes'))
+          'userDeletableSpaceBytes': snapshot['userDeletableSpaceBytes'],
+        if (ready &&
+            snapshot['serialNumber'] is String &&
+            (snapshot['serialNumber'] as String).trim().isNotEmpty)
+          'serialNumber': (snapshot['serialNumber'] as String).trim(),
+        if (ready &&
+            snapshot['bluetoothAddress'] is String &&
+            (snapshot['bluetoothAddress'] as String).trim().isNotEmpty)
+          'bluetoothAddress': (snapshot['bluetoothAddress'] as String).trim(),
+        if (ready &&
+            snapshot['wifiAddress'] is String &&
+            (snapshot['wifiAddress'] as String).trim().isNotEmpty)
+          'wifiAddress': (snapshot['wifiAddress'] as String).trim(),
+        if (ready && snapshot['sysdiagnoseObservedAt'] is int) ...{
+          'sysdiagnoseObservedAt': snapshot['sysdiagnoseObservedAt'],
+          if (snapshot['sysdiagnoseEntryCount'] is int)
+            'sysdiagnoseEntryCount': snapshot['sysdiagnoseEntryCount'],
+          if (snapshot['sysdiagnoseArchives'] is List)
+            'sysdiagnoseArchives': List<String>.unmodifiable(
+              (snapshot['sysdiagnoseArchives'] as List)
+                  .whereType<String>()
+                  .where(WatchSysdiagnoseInventory.isSafeFilename)
+                  .take(WatchSysdiagnoseInventory.maxArchives),
+            ),
+        },
+        'watchSettings': ?desktopWatchSettings,
+        ...flatWatchSettings,
+        'watchNotificationIndicator': ?watchNotificationIndicator,
+        'watchShowSummaryWhenLocked': ?watchShowSummaryWhenLocked,
+        'watchTapToShowFullNotification': ?watchTapToShowFullNotification,
+        'watchCoverToMute': ?watchCoverToMute,
+        if (snapshot['lastLightsObservedMs'] is int &&
+            (snapshot['lastLightsObservedMs'] as int) > 0)
+          'lastLightsObservedMs': snapshot['lastLightsObservedMs'],
+        if (snapshot['lastLightsPlayed'] is bool)
+          'lastLightsPlayed': snapshot['lastLightsPlayed'],
         'operationalEligible':
             snapshot['operationalEligible'] == true && pairId.isNotEmpty,
         'activationConfirmed':
@@ -176,12 +413,21 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
             pairing &&
             phase == 'PIN_REQUIRED' &&
             snapshot['pinRequired'] == true,
-        'discoveredProductType': selected?['productType'] ?? '',
-        'discoveredWatchOs': selected?['watchOs'] ?? '',
+        'discoveredProductType':
+            (selectedProduct != null && selectedProduct.isNotEmpty)
+            ? selectedProduct
+            : (selectedDisplay ?? ''),
+        'discoveredWatchOs': selected?['watchOs'] as String? ?? '',
         'productType': pairId.isNotEmpty
             ? snapshot['productType'] as String? ?? ''
             : '',
         'discoveredWatches': watches,
+        if (capabilities['strategies'] is List)
+          'capabilities': {'strategies': capabilities['strategies']},
+        if (snapshot['pairingStrategy'] is int)
+          'pairingStrategy': snapshot['pairingStrategy']
+        else if (selected?['strategy'] is int)
+          'pairingStrategy': selected!['strategy'],
         'backendError':
             snapshot['error'] as String? ??
             switch (capabilities['pairingUnavailableReason']) {
@@ -191,22 +437,51 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
                 Strings.current.windowsPairingBootstrapRestricted,
               'WINDOWS_RAW_HCI_REQUIRED' =>
                 Strings.current.windowsRawHciRequired,
+              'LINUX_BACKEND_NOT_INSTALLED' =>
+                Strings.current.desktopCoreUnavailable,
               _ => '',
             },
         'bridgeJournal':
-            'Core ${snapshot['coreVersion'] ?? '—'} • API 1\n'
+            '$coreHeader\n'
             'Adapter: $adapter\nPhase: $phase • epoch: $epoch\n'
             'Pairing exchange: ${snapshot['pairingStage'] ?? '—'}\n'
             'Endpoint registered: ${snapshot['pairingEndpointRegistered'] == true} • stream open: ${snapshot['pairingStreamOpen'] == true}\n'
             'Verified setup advertisements: ${watches.length}\n'
             'Pairing available: $pairing • IDS available: ${capabilities['operationalIds'] == true}\n'
             'Pairing restriction: ${capabilities['pairingUnavailableReason'] ?? '—'}\n'
+            '${leLinkSummary.isNotEmpty ? 'LE link: $leLinkSummary\n' : ''}'
             'Log file: ${snapshot['logPath'] ?? '—'}\n'
             '${snapshot['error'] as String? ?? ''}\n'
             '${snapshot['journal'] as String? ?? ''}',
       });
+      final rawOperations = snapshot['operationStatuses'];
+      if (rawOperations is List) {
+        for (final entry in rawOperations.take(64)) {
+          if (entry is! Map) continue;
+          final seq = entry['seq'];
+          final requestId = entry['requestId'];
+          final status = entry['status'];
+          if (seq is! int ||
+              seq <= _lastOperationSeq ||
+              requestId is! String ||
+              !_uuidPattern.hasMatch(requestId) ||
+              status is! String ||
+              !_validOperationStatuses.contains(status)) {
+            continue;
+          }
+          _lastOperationSeq = seq;
+          if (!_closed) {
+            _events.add({
+              'type': 'operation',
+              'data': {'requestId': requestId, 'status': status},
+            });
+          }
+        }
+      }
     } catch (error) {
       _discoveredIds.clear();
+      _operationalIdsAvailable = false;
+      _lastOperationSeq = 0;
       _publish({
         'bridgeAvailable': false,
         'identityKnown': false,
@@ -219,12 +494,118 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
     }
   }
 
+  static bool _deepEquals(Object? a, Object? b) {
+    if (identical(a, b)) return true;
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final entry in a.entries) {
+        if (!b.containsKey(entry.key) ||
+            !_deepEquals(entry.value, b[entry.key])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_deepEquals(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return a == b;
+  }
+
   void _publish(Map<String, dynamic> connection) {
+    final unchanged = _hasPublished && _deepEquals(_connection, connection);
     _connection = connection;
-    final fingerprint = jsonEncode(connection);
-    if (fingerprint == _lastPublication || _closed) return;
-    _lastPublication = fingerprint;
+    if (unchanged || _closed) return;
+    _hasPublished = true;
     _events.add({'type': 'connection', 'data': connection});
+  }
+
+  static Map<String, Map<String, dynamic>>? _projectWatchSettingsMap(
+    Object? raw,
+  ) {
+    if (raw is! Map) return null;
+    final projected = <String, Map<String, dynamic>>{};
+    for (final entry in raw.entries) {
+      final key = entry.key;
+      final value = entry.value;
+      if (key is! String ||
+          value is! Map ||
+          NativeWatchSetting.fromWireName(key) == null) {
+        continue;
+      }
+      final clean = <String, dynamic>{};
+      for (final field in const [
+        'value',
+        'valueType',
+        'origin',
+        'observedAtMs',
+        'observedAt',
+        'sourceTimestamp',
+        'phoneWriteMs',
+      ]) {
+        if (value.containsKey(field) && value[field] != null) {
+          clean[field] = value[field];
+        }
+      }
+      if (clean.isNotEmpty) {
+        projected[key] = clean;
+      }
+    }
+    return projected;
+  }
+
+  static Map<String, dynamic> _projectFlatWatchSettings(
+    Map<String, dynamic> snapshot,
+  ) {
+    final flat = <String, dynamic>{};
+    for (final entry in snapshot.entries) {
+      final key = entry.key;
+      if (!key.startsWith('watchSetting_')) continue;
+      final isObservedAt = key.endsWith('_observedAt');
+      final wireName = isObservedAt
+          ? key.substring(
+              'watchSetting_'.length,
+              key.length - '_observedAt'.length,
+            )
+          : key.substring('watchSetting_'.length);
+      if (NativeWatchSetting.fromWireName(wireName) == null) continue;
+      flat[key] = entry.value;
+    }
+    return flat;
+  }
+
+  static List<int>? _parseStrategies(Map<String, dynamic>? arguments) {
+    final raw = arguments?['strategies'];
+    if (raw is! List) return null;
+    final ids = <int>[];
+    for (final item in raw) {
+      if (item is int && item >= 1 && item <= 4 && !ids.contains(item)) {
+        ids.add(item);
+      }
+    }
+    return ids.isEmpty ? null : ids;
+  }
+
+  static String? _validatedNotificationField(
+    Object? raw, {
+    required String defaultValue,
+    required int maxChars,
+    bool allowNewlines = false,
+  }) {
+    if (raw == null) return defaultValue;
+    if (raw is! String) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return defaultValue;
+    if (trimmed.length > maxChars) return null;
+    final forbidden = allowNewlines
+        ? _multilineControlCharsPattern
+        : _controlCharsPattern;
+    if (forbidden.hasMatch(trimmed)) return null;
+    return trimmed;
   }
 
   @override
@@ -239,6 +620,17 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
     }
     Map<String, dynamic> request;
     switch (method) {
+      case 'querySoftwareUpdate':
+      case 'checkSoftwareUpdate':
+      case 'downloadSoftwareUpdate':
+      case 'installSoftwareUpdate':
+      case 'acceptSoftwareUpdateTerms':
+      case 'readSoftwareUpdateTerms':
+        if (_connection['connected'] != true ||
+            (_connection['features'] as Map?)?['softwareUpdates'] != true) {
+          return {'status': 'UNAVAILABLE'};
+        }
+        request = {'method': method, ...?arguments};
       case 'refreshBluetoothAdapters':
       case 'selectBluetoothAdapter':
         if (_connection['adapterSelectionAvailable'] != true) {
@@ -260,10 +652,14 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
           request = {'method': 'refreshAdapters'};
         }
       case 'discoverWatches':
-        request = {'method': 'scan'};
+        final strategies = _parseStrategies(arguments);
+        request = {'method': 'scan', 'strategies': ?strategies};
       case 'requestConnectionPermissions':
+        final isResume = _connection['hasPair'] == true;
+        final strategies = isResume ? null : _parseStrategies(arguments);
         request = {
-          'method': _connection['hasPair'] == true ? 'resume' : 'scan',
+          'method': isResume ? 'resume' : 'scan',
+          'strategies': ?strategies,
         };
       case 'selectDiscoveredWatch':
         final id = _discoveredIds[arguments?['discoveryToken']];
@@ -273,6 +669,11 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
         request = {'method': 'connect', 'id': id};
       case 'disconnectWatch':
         request = {'method': 'stop'};
+      case 'unpairWatch':
+        request = {
+          'method': 'unpairWatch',
+          if (arguments?['pairId'] is String) 'pairId': arguments!['pairId'],
+        };
       case 'beginPairing':
       case 'submitPin':
         if (_connection['pairingAvailable'] != true) {
@@ -287,10 +688,79 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
           }
           request = {'method': 'submitPin', 'pin': pin};
         } else {
-          request = {'method': 'pair', 'mode': 'code'};
+          final strategies = _parseStrategies(arguments);
+          request = {
+            'method': 'pair',
+            'mode': 'code',
+            'strategies': ?strategies,
+          };
         }
       case 'refreshWatchState':
-        return {'status': 'OBSERVED'};
+        if (_connection['connected'] != true ||
+            (_connection['features'] as Map?)?['telemetry'] != true) {
+          return {'status': 'OBSERVED'};
+        }
+        request = {'method': 'refreshWatchState'};
+      case 'pullHealth':
+      case 'backfillHealthHistory':
+      case 'startLiveHeartRate':
+      case 'stopLiveHeartRate':
+      case 'triggerHeartRateMeasurement':
+        if (_connection['connected'] != true ||
+            (_connection['features'] as Map?)?['health'] != true) {
+          return {'status': 'UNAVAILABLE'};
+        }
+        request = {'method': method};
+      case 'setWatchSetting':
+        if ((_connection['features'] as Map?)?['watchSettings'] != true ||
+            (_connection['connected'] != true &&
+                _connection['hasPair'] != true)) {
+          return {'status': 'UNAVAILABLE'};
+        }
+        final rawSetting = arguments?['setting'];
+        final setting = rawSetting is String
+            ? NativeWatchSetting.fromWireName(rawSetting)
+            : null;
+        final normalizedValue = setting?.normalizeValue(arguments?['value']);
+        if (setting == null || normalizedValue == null) {
+          return {'status': 'REJECTED'};
+        }
+        request = {
+          'method': 'setWatchSetting',
+          'setting': setting.wireName,
+          'value': normalizedValue,
+        };
+      case 'pingWatch':
+        if (_connection['connected'] != true) {
+          return {'status': 'UNAVAILABLE'};
+        }
+        request = {'method': 'pingWatch'};
+      case 'rebootWatch':
+      case 'listWatchSysdiagnose':
+      case 'collectWatchSysdiagnose':
+        if (_connection['connected'] != true) {
+          return {'status': 'UNAVAILABLE'};
+        }
+        request = {
+          'method': method,
+          if (arguments?['pairId'] is String) 'pairId': arguments!['pairId'],
+          if (arguments?['epoch'] is String) 'epoch': arguments!['epoch'],
+        };
+      case 'activationResponse':
+        final challengeId = arguments?['challengeId'];
+        final action = arguments?['action'];
+        if (challengeId is! int ||
+            challengeId != _connection['activationChallengeId'] ||
+            !const {'submit', 'retry', 'cancel'}.contains(action)) {
+          return {'status': 'REJECTED'};
+        }
+        final credentials = arguments?['credentials'];
+        request = {
+          'method': 'activationResponse',
+          'challengeId': challengeId,
+          'action': action,
+          if (credentials is Map) 'credentials': credentials,
+        };
       case 'connectWatch':
       case 'resumeSetup':
         if (_connection['hasPair'] != true) {
@@ -306,6 +776,80 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
           return {'status': 'REJECTED'};
         }
         request = {'method': 'confirmSetup'};
+      case 'setNotificationRelay':
+        if (arguments?['mode'] != 'watchNotificationSetting') {
+          // Android NotificationListenerService forwarding modes are Android-only.
+          return {'status': 'UNSUPPORTED_OPERATION'};
+        }
+        if ((_connection['features'] as Map?)?['watchSettings'] != true ||
+            (_connection['connected'] != true &&
+                _connection['hasPair'] != true)) {
+          return {'status': 'UNAVAILABLE'};
+        }
+        final wireSetting =
+            _watchNotificationSettingWireNames[arguments?['setting']];
+        final rawEnabled = arguments?['enabled'] ?? arguments?['value'];
+        if (wireSetting == null || rawEnabled is! bool) {
+          return {'status': 'REJECTED'};
+        }
+        request = {
+          'method': 'setWatchSetting',
+          'setting': wireSetting,
+          'value': rawEnabled,
+        };
+      case 'notificationDiagnostics':
+        if (!_watchNotificationsAvailable) {
+          return {'status': 'UNSUPPORTED_OPERATION'};
+        }
+        request = {'method': 'notificationDiagnostics'};
+      case 'sendNotification':
+        if (!_watchNotificationsAvailable) {
+          return {'status': 'UNSUPPORTED_OPERATION'};
+        }
+        if (_connection['connected'] != true) {
+          return {'status': 'UNAVAILABLE'};
+        }
+        final sectionId = _validatedNotificationField(
+          arguments?['sectionId'],
+          defaultValue: _defaultTestSectionId,
+          maxChars: 256,
+        );
+        final sectionDisplayName = _validatedNotificationField(
+          arguments?['sectionDisplayName'],
+          defaultValue: _defaultTestSectionName,
+          maxChars: 256,
+        );
+        final title = _validatedNotificationField(
+          arguments?['title'],
+          defaultValue: _defaultTestTitle,
+          maxChars: 512,
+        );
+        final message = _validatedNotificationField(
+          arguments?['message'],
+          defaultValue: _defaultTestMessage,
+          maxChars: 2048,
+          allowNewlines: true,
+        );
+        if (sectionId == null ||
+            !_sectionIdPattern.hasMatch(sectionId) ||
+            sectionDisplayName == null ||
+            title == null ||
+            message == null) {
+          return {'status': 'REJECTED'};
+        }
+        request = {
+          'method': 'sendNotification',
+          'title': title,
+          'message': message,
+          'sectionId': sectionId,
+          'sectionDisplayName': sectionDisplayName,
+        };
+      case 'listNotificationApps':
+      case 'getNotificationAppIcons':
+      case 'retryPendingNotifications':
+      case 'requestNotificationAccess':
+        // Android NotificationListenerService & app-icon catalog are Android-only.
+        return {'status': 'UNSUPPORTED_OPERATION'};
       default:
         return {'status': 'UNSUPPORTED_OPERATION'};
     }
@@ -313,8 +857,10 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
       final result = _api.command(request);
       scheduleMicrotask(refresh);
       return result;
-    } catch (_) {
+    } catch (error) {
       _discoveredIds.clear();
+      _operationalIdsAvailable = false;
+      _lastOperationSeq = 0;
       _publish({
         'bridgeAvailable': false,
         'identityKnown': false,
@@ -322,11 +868,15 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
         'pairingAvailable': false,
         'wifiAvailable': false,
         'backendError': 'Rust core command failed',
-        'bridgeJournal': 'Rust core command failed',
+        'bridgeJournal': 'Rust core command failed: $error',
       });
       return {'status': 'UNAVAILABLE'};
     }
   }
+
+  bool get _watchNotificationsAvailable =>
+      _operationalIdsAvailable &&
+      (_connection['features'] as Map?)?['watchNotifications'] == true;
 
   @override
   void dispose() {
@@ -334,6 +884,8 @@ final class RustBridgeTransport implements OwnedBridgeTransport {
     _closed = true;
     _poll?.cancel();
     _discoveredIds.clear();
+    _operationalIdsAvailable = false;
+    _lastOperationSeq = 0;
     _connection = const {};
     try {
       _api.command({'method': 'stop'});

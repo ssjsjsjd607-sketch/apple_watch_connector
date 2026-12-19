@@ -94,6 +94,102 @@ final class LinuxIdentityStore {
         } finally { Arrays.fill(record, (byte) 0); }
     }
 
+    byte[] encryptHealthData(byte[] plaintext, byte[] peerPublicIdentity) throws Exception {
+        byte[] record = secrets.load(IDS_RECORD);
+        try (IdsMessageProtectionIdentity identity = openIdsIdentity(record)) {
+            return identity.encryptClassA(plaintext, peerPublicIdentity, random);
+        } finally { Arrays.fill(record, (byte) 0); }
+    }
+
+    byte[] decryptHealthData(byte[] encrypted, byte[] peerPublicIdentity) throws Exception {
+        byte[] record = secrets.load(IDS_RECORD);
+        try (IdsMessageProtectionIdentity identity = openIdsIdentity(record)) {
+            return identity.decryptClassA(encrypted, peerPublicIdentity);
+        } finally { Arrays.fill(record, (byte) 0); }
+    }
+
+    byte[] encryptControlChannel(byte[] plaintext, byte[] peerClassDPublicKey) throws Exception {
+        byte[] record = secrets.load(IDS_RECORD);
+        try (IdsMessageProtectionIdentity identity = openIdsIdentity(record)) {
+            return identity.encryptClassD(plaintext, peerClassDPublicKey, random);
+        } finally { Arrays.fill(record, (byte) 0); }
+    }
+
+    byte[] decryptControlChannel(byte[] encrypted, byte[] peerClassDPublicKey) throws Exception {
+        byte[] record = secrets.load(IDS_RECORD);
+        try (IdsMessageProtectionIdentity identity = openIdsIdentity(record)) {
+            return identity.decryptClassD(encrypted, peerClassDPublicKey);
+        } finally { Arrays.fill(record, (byte) 0); }
+    }
+
+    byte[] decryptControlChannelUnverified(byte[] encrypted) throws Exception {
+        byte[] record = secrets.load(IDS_RECORD);
+        try (IdsMessageProtectionIdentity identity = openIdsIdentity(record)) {
+            return identity.decryptClassDWithoutPeerKey(encrypted);
+        } finally { Arrays.fill(record, (byte) 0); }
+    }
+
+    byte[] copyLocalOtrSigningPoint(int wireProtectionClass) throws Exception {
+        byte[] record = secrets.load(IDS_RECORD);
+        try (IdsMessageProtectionIdentity identity = openIdsIdentity(record)) {
+            return identity.copyOtrSigningPoint65(wireProtectionClass);
+        } finally { Arrays.fill(record, (byte) 0); }
+    }
+
+    byte[] signOtrAkeHash(int wireProtectionClass, byte[] mbHash32) throws Exception {
+        byte[] record = secrets.load(IDS_RECORD);
+        try (IdsMessageProtectionIdentity identity = openIdsIdentity(record)) {
+            return identity.signOtrAkeHash(wireProtectionClass, mbHash32, random);
+        } finally { Arrays.fill(record, (byte) 0); }
+    }
+
+    IdsControlChannelCrypto controlChannelCrypto() {
+        return new IdsControlChannelCrypto() {
+            @Override
+            public byte[] encryptControlMessage(byte[] plaintext, byte[] peerClassDPublicKey) throws Exception {
+                return encryptControlChannel(plaintext, peerClassDPublicKey);
+            }
+
+            @Override
+            public byte[] decryptControlMessage(byte[] encrypted, byte[] peerClassDPublicKey) throws Exception {
+                return decryptControlChannel(encrypted, peerClassDPublicKey);
+            }
+
+            @Override
+            public byte[] decryptControlMessageUnverified(byte[] encrypted) throws Exception {
+                return decryptControlChannelUnverified(encrypted);
+            }
+
+            @Override
+            public byte[] copyLocalOtrSigningPoint(int wireProtectionClass) throws Exception {
+                return LinuxIdentityStore.this.copyLocalOtrSigningPoint(wireProtectionClass);
+            }
+
+            @Override
+            public byte[] signOtrAkeHash(int wireProtectionClass, byte[] mbHash32) throws Exception {
+                return LinuxIdentityStore.this.signOtrAkeHash(wireProtectionClass, mbHash32);
+            }
+        };
+    }
+
+    private static IdsMessageProtectionIdentity openIdsIdentity(byte[] record) throws Exception {
+        if (record.length < 16 || record.length > 96 * 1024) throw new IOException("Invalid IDS installation record");
+        ByteBuffer input = ByteBuffer.wrap(record);
+        if (input.getInt() != MAGIC) throw new IOException("Unsupported IDS installation record");
+        int publicLength = input.getInt(), keyLength = input.getInt(), privateLength = input.getInt();
+        if (publicLength <= 0 || publicLength > 32 * 1024 || keyLength != 32
+                || privateLength <= 0 || privateLength > 32 * 1024
+                || publicLength + keyLength + privateLength != input.remaining()) {
+            throw new IOException("Invalid IDS installation lengths");
+        }
+        byte[] key = new byte[keyLength], privateRecord = new byte[privateLength];
+        input.position(input.position() + publicLength);
+        input.get(key).get(privateRecord);
+        try {
+            return IdsMessageProtectionIdentity.open(privateRecord, new SecretKeySpec(key, "AES"));
+        } finally { wipe(key, privateRecord); }
+    }
+
     static byte[] validatedPublicBundle(byte[] record) throws Exception {
         if (record.length < 16 || record.length > 96 * 1024) throw new IOException("Invalid IDS installation record");
         ByteBuffer input = ByteBuffer.wrap(record);

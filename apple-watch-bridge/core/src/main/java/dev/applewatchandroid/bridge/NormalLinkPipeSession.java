@@ -32,23 +32,15 @@ final class NormalLinkPipeSession implements AutoCloseable {
     private final NrLinkBluetoothPrelude.LocalRole localRole;
     private final byte[] localPrelude;
     private final byte[] expectedRemotePrelude;
-    private final byte[] localClassD;
-    private final byte[] remoteClassD;
-    private final byte[] localClassC;
-    private final byte[] remoteClassC;
-    private byte[] storedLocalClassD;
-    private byte[] storedRemoteClassD;
-    private byte[] storedLocalClassC;
-    private byte[] storedRemoteClassC;
-    private int lastInboundEspTrafficClass;
+    private final NormalLinkIpTransport ipTransport;
     private final OrdinaryClassDSession classD;
     private final OrdinaryClassDSession classC;
+    private final LegacyS3PipeSession legacyS3IkeHandler;
     private NetworkRelayPacketCodec.StreamDecoder relayDecoder;
 
     private Phase phase = Phase.PRELUDE;
     private boolean started;
     private boolean remotePreludeAccepted;
-    private boolean addressesValidated;
     private boolean localClassCUnlockAnnounced;
     private boolean ordinaryContinuationStarted;
     private boolean resourcesDestroyed;
@@ -73,7 +65,9 @@ final class NormalLinkPipeSession implements AutoCloseable {
                 addresses,
                 classD,
                 classC,
-                false);
+                false,
+                false,
+                null);
     }
 
     private NormalLinkPipeSession(
@@ -84,7 +78,9 @@ final class NormalLinkPipeSession implements AutoCloseable {
             AppleNetworkRelayInnerAddresses addresses,
             OrdinaryClassDSession classD,
             OrdinaryClassDSession classC,
-            boolean preludeComplete) {
+            boolean preludeComplete,
+            boolean preEstablishedReady,
+            LegacyS3PipeSession legacyS3IkeHandler) {
         if (transport == null
                 || localRole == null
                 || addresses == null
@@ -96,9 +92,15 @@ final class NormalLinkPipeSession implements AutoCloseable {
         requirePrelude(
                 "local",
                 localPrelude);
-        requirePrelude(
-                "remote",
-                expectedRemotePrelude);
+        if (preEstablishedReady || legacyS3IkeHandler != null) {
+            if (expectedRemotePrelude == null) {
+                throw new IllegalArgumentException("remote prelude is required");
+            }
+        } else {
+            requirePrelude(
+                    "remote",
+                    expectedRemotePrelude);
+        }
         NrLinkBluetoothPrelude.Parsed local =
                 NrLinkBluetoothPrelude.parse(
                         localPrelude);
@@ -127,7 +129,7 @@ final class NormalLinkPipeSession implements AutoCloseable {
             throw new IllegalArgumentException(
                     "Ordinary sessions do not match the pipe role/classes");
         }
-        if (preludeComplete
+        if (preludeComplete && !preEstablishedReady
                 && (transport.nextTxSequence() != 1
                 || transport.expectedRemoteTxSequence() != 1
                 || transport.outstandingCount() > 1
@@ -145,28 +147,45 @@ final class NormalLinkPipeSession implements AutoCloseable {
                 expectedRemotePrelude.clone();
         this.classD = classD;
         this.classC = classC;
-        localClassD =
-                addresses.localClassD(
-                        localRole);
-        remoteClassD =
-                addresses.remoteClassD(
-                        localRole);
-        localClassC =
-                addresses.localClassC(
-                        localRole);
-        remoteClassC =
-                addresses.remoteClassC(
-                        localRole);
-        addresses.destroy();
+        this.legacyS3IkeHandler = legacyS3IkeHandler;
+        this.ipTransport =
+                new NormalLinkIpTransport(
+                        localRole,
+                        addresses);
         relayDecoder =
-                new NetworkRelayPacketCodec.StreamDecoder(
-                        remoteClassD,
-                        localClassD);
-        if (preludeComplete) {
+                this.ipTransport.newRelayDecoder();
+        if (preEstablishedReady) {
+            started = true;
+            remotePreludeAccepted = true;
+            ordinaryContinuationStarted = true;
+            phase = Phase.READY;
+            validateAuthoritativeAddresses();
+        } else if (preludeComplete) {
             started = true;
             remotePreludeAccepted = true;
             phase = Phase.CLASS_D;
         }
+    }
+
+    static NormalLinkPipeSession resumePreEstablishedLegacyS3(
+            L2capErtmSession transport,
+            byte[] localPrelude,
+            byte[] remotePrelude,
+            AppleNetworkRelayInnerAddresses addresses,
+            OrdinaryClassDSession classD,
+            OrdinaryClassDSession classC,
+            LegacyS3PipeSession legacyS3IkeHandler) {
+        return new NormalLinkPipeSession(
+                transport,
+                NrLinkBluetoothPrelude.LocalRole.RESPONDER,
+                localPrelude,
+                remotePrelude,
+                addresses,
+                classD,
+                classC,
+                true,
+                true,
+                legacyS3IkeHandler);
     }
 
     /**
@@ -179,6 +198,15 @@ final class NormalLinkPipeSession implements AutoCloseable {
             AppleNetworkRelayInnerAddresses addresses,
             OrdinaryClassDSession classD,
             OrdinaryClassDSession classC) {
+        return resumeAfterPrelude(handoff, addresses, classD, classC, null);
+    }
+
+    private static NormalLinkPipeSession resumeAfterPrelude(
+            NrLinkBluetoothPipeBootstrap.PreludeHandoff handoff,
+            AppleNetworkRelayInnerAddresses addresses,
+            OrdinaryClassDSession classD,
+            OrdinaryClassDSession classC,
+            LegacyS3PipeSession legacyS3IkeHandler) {
         if (handoff == null) {
             throw new IllegalArgumentException(
                     "Prelude handoff is required");
@@ -201,7 +229,9 @@ final class NormalLinkPipeSession implements AutoCloseable {
                             addresses,
                             classD,
                             classC,
-                            true);
+                            true,
+                            false,
+                            legacyS3IkeHandler);
             transport = null;
             return output;
         } finally {
@@ -251,6 +281,13 @@ final class NormalLinkPipeSession implements AutoCloseable {
         OrdinaryIkeAuth.ResponderProfile classDProfile = null;
         OrdinaryIkeAuth.ResponderProfile classCProfile = null;
         AppleNetworkRelayInnerAddresses pipeAddresses = null;
+        AppleNetworkRelayInnerAddresses s3Addresses = null;
+        AppleNetworkRelayInnerAddresses classDAddresses = null;
+        AppleNetworkRelayInnerAddresses classCAddresses = null;
+        AppleNetworkRelayPairingMaterial s3LocalMaterial = null;
+        OrdinaryIkeAuth.PeerMaterial s3PeerMaterial = null;
+        OrdinaryIkeAuth.ResponderProfile s3Profile = null;
+        LegacyS3PipeSession s3Handler = null;
         OrdinaryClassDSession classD = null;
         OrdinaryClassDSession classC = null;
         try {
@@ -260,6 +297,9 @@ final class NormalLinkPipeSession implements AutoCloseable {
                             : handoff.localRole();
             localPrelude = handoff.localPrelude();
             remotePrelude = handoff.remotePrelude();
+            boolean isLegacyS3 =
+                    record.pairingStrategy()
+                            == dev.applewatchandroid.bridge.spi.PairingStrategyId.DIRECT_IPSEC_S3;
 
             classDMaterial =
                     record.restoreLocalMaterial();
@@ -280,28 +320,72 @@ final class NormalLinkPipeSession implements AutoCloseable {
                             localProfile,
                             localPrelude);
 
-            classD =
-                    OrdinaryClassDSession.create(
-                            random,
-                            role,
-                            classDMaterial,
-                            classDPeer,
-                            localPrelude,
-                            remotePrelude,
-                            classDProfile);
+            if (isLegacyS3) {
+                s3LocalMaterial = record.restoreLocalMaterial();
+                s3PeerMaterial = record.restoreRemotePeerMaterial();
+                s3Addresses = record.innerAddresses();
+                s3Profile = bindLocalProfile(record, localProfile, localPrelude);
+                s3Handler = LegacyS3PipeSession.forReconnect(
+                        random,
+                        localPrelude,
+                        remotePrelude,
+                        s3LocalMaterial,
+                        s3PeerMaterial,
+                        s3Addresses,
+                        s3Profile);
+                s3LocalMaterial = null;
+                s3PeerMaterial = null;
+                s3Addresses = null;
+                s3Profile = null;
+
+                classDAddresses = record.innerAddresses();
+                classCAddresses = record.innerAddresses();
+                classD = OrdinaryClassDSession.createPendingLegacyS3(
+                        OrdinaryIkeAuth.DataClass.CLASS_D,
+                        random,
+                        role,
+                        classDMaterial,
+                        classDPeer,
+                        localPrelude,
+                        remotePrelude,
+                        classDProfile,
+                        classDAddresses);
+                classDAddresses = null;
+
+                classC = OrdinaryClassDSession.createPendingLegacyS3(
+                        OrdinaryIkeAuth.DataClass.CLASS_C,
+                        random,
+                        role,
+                        classCMaterial,
+                        classCPeer,
+                        localPrelude,
+                        remotePrelude,
+                        classCProfile,
+                        classCAddresses);
+                classCAddresses = null;
+            } else {
+                classD =
+                        OrdinaryClassDSession.create(
+                                random,
+                                role,
+                                classDMaterial,
+                                classDPeer,
+                                localPrelude,
+                                remotePrelude,
+                                classDProfile);
+                classC =
+                        OrdinaryClassDSession.createClassC(
+                                random,
+                                role,
+                                classCMaterial,
+                                classCPeer,
+                                localPrelude,
+                                remotePrelude,
+                                classCProfile);
+            }
             classDMaterial = null;
             classDPeer = null;
             classDProfile = null;
-
-            classC =
-                    OrdinaryClassDSession.createClassC(
-                            random,
-                            role,
-                            classCMaterial,
-                            classCPeer,
-                            localPrelude,
-                            remotePrelude,
-                            classCProfile);
             classCMaterial = null;
             classCPeer = null;
             classCProfile = null;
@@ -313,7 +397,9 @@ final class NormalLinkPipeSession implements AutoCloseable {
                             handoff,
                             pipeAddresses,
                             classD,
-                            classC);
+                            classC,
+                            s3Handler);
+            s3Handler = null;
             pipeAddresses = null;
             classD = null;
             classC = null;
@@ -323,6 +409,13 @@ final class NormalLinkPipeSession implements AutoCloseable {
                     localPrelude);
             wipe(
                     remotePrelude);
+            if (s3Handler != null) s3Handler.close();
+            if (s3LocalMaterial != null) s3LocalMaterial.destroy();
+            if (s3PeerMaterial != null) s3PeerMaterial.destroy();
+            if (s3Profile != null) s3Profile.destroy();
+            if (s3Addresses != null) s3Addresses.destroy();
+            if (classDAddresses != null) classDAddresses.destroy();
+            if (classCAddresses != null) classCAddresses.destroy();
             if (classDMaterial != null) {
                 classDMaterial.destroy();
             }
@@ -379,22 +472,22 @@ final class NormalLinkPipeSession implements AutoCloseable {
 
     byte[] localClassD() {
         requireUsable();
-        return localClassD.clone();
+        return ipTransport.localClassD();
     }
 
     byte[] remoteClassD() {
         requireUsable();
-        return remoteClassD.clone();
+        return ipTransport.remoteClassD();
     }
 
     byte[] localClassC() {
         requireUsable();
-        return localClassC.clone();
+        return ipTransport.localClassC();
     }
 
     byte[] remoteClassC() {
         requireUsable();
-        return remoteClassC.clone();
+        return ipTransport.remoteClassC();
     }
 
     byte[] start() {
@@ -571,7 +664,7 @@ final class NormalLinkPipeSession implements AutoCloseable {
                     dataClass
                             + " ordinary SA is not established");
         }
-        requireOutboundAddresses(
+        ipTransport.requireOutboundAddresses(
                 dataClass,
                 clearIpv6Packet);
         // Leave room for IKE responses and link-control requests while a
@@ -580,72 +673,11 @@ final class NormalLinkPipeSession implements AutoCloseable {
                 || transport.outstandingCount() >= L2capErtmSession.TARGET_TX_WINDOW - 2) {
             return null;
         }
-        byte[] protectedPacket = null;
-        byte[] relay = null;
-        byte[] clearForEsp = clearIpv6Packet;
-        try {
-            if (dataClass == OrdinaryIkeAuth.DataClass.CLASS_C
-                    && lastInboundEspTrafficClass > 0
-                    && clearIpv6Packet.length >= 40
-                    && clearIpv6Packet[17] == AppleNetworkRelayInnerAddresses.CLASS_D_MARKER
-                    && clearIpv6Packet[33] == AppleNetworkRelayInnerAddresses.CLASS_D_MARKER) {
-                clearForEsp = clearIpv6Packet.clone();
-                int dscp = switch (lastInboundEspTrafficClass) {
-                    case 1 -> 8;
-                    case 2 -> 26;
-                    case 3 -> 46;
-                    default -> 0;
-                };
-                int trafficClass = dscp << 2;
-                clearForEsp[0] = (byte) (0x60 | (trafficClass >>> 4));
-                clearForEsp[1] = (byte) ((clearForEsp[1] & 0x0f)
-                        | ((trafficClass & 0x0f) << 4));
-            }
-            protectedPacket =
-                    session.encryptIpv6Transport(
-                            clearForEsp);
-            boolean classDAddressesOnClassC =
-                    dataClass == OrdinaryIkeAuth.DataClass.CLASS_C
-                            && protectedPacket.length >= 40
-                            && protectedPacket[17]
-                            == AppleNetworkRelayInnerAddresses.CLASS_D_MARKER
-                            && protectedPacket[33]
-                            == AppleNetworkRelayInnerAddresses.CLASS_D_MARKER;
-            if (classDAddressesOnClassC) {
-                // The Watch type 3 decoder reads source then destination.
-                // encodeLowpanClassC writes the opposite order, so the
-                // restored header misses the Class-C SA. Type 2 keeps the
-                // stored quartet intact.
-                relay = NetworkRelayPacketCodec.encodeUncompressedIp(
-                        protectedPacket);
-                if (diagnosticLogger != null) {
-                    diagnosticLogger.accept(
-                            "NORMAL RELAY: stored quartet on Class-C SA as type 2");
-                }
-            } else if (isLinkLocalOrMulticast(clearForEsp)) {
-                // Type 100 rebuilds Class-D context addresses and drops
-                // Neighbor Advertisement destined to the Watch link-local.
-                relay = NetworkRelayPacketCodec.encodeUncompressedIp(
-                        protectedPacket);
-                if (diagnosticLogger != null) {
-                    diagnosticLogger.accept(
-                            "NORMAL RELAY: link-local/multicast as type 2");
-                }
-            } else {
-                relay = NetworkRelayPacketCodec.encodeBestIpv6(
-                        protectedPacket,
-                        localClassD,
-                        remoteClassD);
-            }
-            return transport.sendInformation(
-                    relay);
-        } finally {
-            if (clearForEsp != clearIpv6Packet) {
-                wipe(clearForEsp);
-            }
-            wipe(protectedPacket);
-            wipe(relay);
-        }
+        return ipTransport.sendIpv6(
+                dataClass,
+                session,
+                transport,
+                clearIpv6Packet);
     }
 
     Phase phase() {
@@ -694,6 +726,28 @@ final class NormalLinkPipeSession implements AutoCloseable {
         classC.setApplicationServiceListener(listener);
     }
 
+    void enableProxyAnnouncement(byte[] ipv6Address, int port, java.util.function.Consumer<String> logger) {
+        requireUsable();
+        if (!registrationBarrierSatisfied()) throw new IllegalStateException("Normal registration is incomplete");
+        byte[] localD = localClassD();
+        byte[] localC = localClassC();
+        try {
+            if (!Arrays.equals(ipv6Address, localD) && !Arrays.equals(ipv6Address, localC)) {
+                throw new IllegalArgumentException("Proxy endpoint must match an established local tunnel address");
+            }
+            // Native senders prefer Class C for the 0xC60D ProxyNotify IKE exchange.
+            classC.enableProxyAnnouncement(ipv6Address, port, logger);
+        } finally {
+            wipe(localD);
+            wipe(localC);
+        }
+    }
+
+    boolean proxyAnnouncementAcknowledged() {
+        requireUsable();
+        return classC.proxyAnnouncementAcknowledged();
+    }
+
     List<byte[]> pollLinkDirectorAnnouncements(long nowMillis) {
         requireUsable();
         List<byte[]> outbound = new ArrayList<>();
@@ -701,6 +755,11 @@ final class NormalLinkPipeSession implements AutoCloseable {
                 || transport.outstandingCount() >= L2capErtmSession.TARGET_TX_WINDOW) return outbound;
         OrdinaryClassDSession.Outbound message = classD.pollLinkDirectorAnnouncement(nowMillis);
         if (message != null) addOrdinary(message, outbound);
+        if (!transport.transmitBlocked()
+                && transport.outstandingCount() < L2capErtmSession.TARGET_TX_WINDOW) {
+            OrdinaryClassDSession.Outbound proxyNotify = classC.pollProxyNotify(nowMillis);
+            if (proxyNotify != null) addOrdinary(proxyNotify, outbound);
+        }
         return outbound;
     }
 
@@ -744,6 +803,12 @@ final class NormalLinkPipeSession implements AutoCloseable {
     int ertmOldestTxSequence() {
         requireUsable();
         return transport.oldestOutstandingSequence();
+    }
+
+    /** A Poll awaits its Final, or the Watch sent RNR: new I-frames are held. */
+    boolean ertmTransmitBlocked() {
+        requireUsable();
+        return transport.transmitBlocked();
     }
 
     byte[] copyOldestUnacknowledgedErtmFrame() {
@@ -850,20 +915,55 @@ final class NormalLinkPipeSession implements AutoCloseable {
                             controlMessages.add(
                                     frame.payload.clone());
                     case IP -> {
-                        if (isDiscardablePreSaStaleEsp(frame)) {
+                        if (ipTransport.isDiscardablePreSaStaleEsp(frame, classD, classC)) {
                             preSaStaleEspDrops[0]++;
                         } else {
                             DeliveredIp ip =
-                                    acceptIp(
+                                    ipTransport.acceptIp(
                                             frame,
                                             frameIndex,
-                                            frames.size());
+                                            frames.size(),
+                                            classD,
+                                            classC,
+                                            transport,
+                                            phase,
+                                            ordinaryContinuationStarted);
                             if (ip != null) {
                                 deliveredIp.add(ip);
                             }
                         }
                     }
                     case IKE -> {
+                        if (!classD.matchesIkePacket(frame.payload)
+                                && !classC.matchesIkePacket(frame.payload)
+                                && legacyS3IkeHandler != null) {
+                            LegacyS3PipeSession.StepOutcome legacyOutcome =
+                                    legacyS3IkeHandler.acceptPostHandoffIke(
+                                            frame.payload,
+                                            classD,
+                                            classC);
+                            if (legacyOutcome != null) {
+                                if (legacyOutcome.summary != null) {
+                                    linkDirectorObservations.add(legacyOutcome.summary);
+                                }
+                                if (legacyOutcome.relayResponseFrame != null) {
+                                    try {
+                                        byte[] legacyFrame = enqueueOrSendOrdinaryRelay(
+                                                legacyOutcome.relayResponseFrame);
+                                        if (legacyFrame != null) {
+                                            outbound.add(legacyFrame);
+                                            emittedInformation = true;
+                                        }
+                                    } finally {
+                                        legacyOutcome.wipeResponse();
+                                    }
+                                }
+                            }
+                            if (advanceOrdinaryState(outbound)) {
+                                emittedInformation = true;
+                            }
+                            continue;
+                        }
                         OrdinaryClassDSession target =
                                 selectIkeSession(
                                         frame.payload);
@@ -998,450 +1098,6 @@ final class NormalLinkPipeSession implements AutoCloseable {
         return emittedInformation;
     }
 
-    private DeliveredIp acceptIp(
-            NetworkRelayPacketCodec.DecodedFrame frame,
-            int relayFrameIndex,
-            int relayFrameCount) {
-        byte[] packet =
-                frame.ipPacket;
-        if (packet == null
-                || packet.length == 0) {
-            throw new IllegalArgumentException(
-                    "NetworkRelay IP delivery is empty");
-        }
-        int version =
-                (packet[0] & 0xf0) >>> 4;
-        if (version != 6
-                || packet.length < 40
-                || (packet[6] & 0xff)
-                != OrdinaryChildSaCrypto.ESP_PROTOCOL_NUMBER) {
-            return new DeliveredIp(
-                    inferClearDataClass(
-                            packet),
-                    false,
-                    packet);
-        }
-
-        OrdinaryIkeAuth.DataClass dataClass =
-                espDataClass(
-                        frame.type,
-                        packet,
-                        relayFrameIndex,
-                        relayFrameCount);
-        OrdinaryClassDSession session =
-                sessionFor(
-                        dataClass);
-        if (!session.established()) {
-            return null;
-        }
-        byte[] clear =
-                session.decryptIpv6Transport(
-                        packet);
-        if (!isLinkLocalOrMulticast(clear)
-                && (clear[6] & 0xff) == 6) {
-            byte[] swapped = clear.clone();
-            byte[] classC = clear.clone();
-            byte[] classCSwapped = clear.clone();
-            try {
-                System.arraycopy(clear, 24, swapped, 8, 16);
-                System.arraycopy(clear, 8, swapped, 24, 16);
-                classC[17] = AppleNetworkRelayInnerAddresses.CLASS_C_MARKER;
-                classC[33] = AppleNetworkRelayInnerAddresses.CLASS_C_MARKER;
-                System.arraycopy(classC, 24, classCSwapped, 8, 16);
-                System.arraycopy(classC, 8, classCSwapped, 24, 16);
-                boolean parsedChecksum = tcpChecksumMatches(clear);
-                boolean swappedChecksum = tcpChecksumMatches(swapped);
-                boolean classCChecksum = tcpChecksumMatches(classC);
-                boolean classCSwappedChecksum = tcpChecksumMatches(classCSwapped);
-                long espSequence = packet.length >= 48
-                        ? ((packet[44] & 0xffL) << 24)
-                        | ((packet[45] & 0xffL) << 16)
-                        | ((packet[46] & 0xffL) << 8)
-                        | (packet[47] & 0xffL)
-                        : 0L;
-                int espClass = (int) (espSequence >>> 30);
-                lastInboundEspTrafficClass = espClass;
-                if (diagnosticLogger != null) {
-                    diagnosticLogger.accept(
-                            "TCP CHECKSUM: "
-                                    + Ipv6TcpPacketCodec.checksumFacts(clear)
-                                    + " espClass="
-                                    + espClass
-                                    + " espLow="
-                                    + (espSequence & 0x3fffffffL));
-                }
-                if (!parsedChecksum && swappedChecksum) {
-                    System.arraycopy(swapped, 8, clear, 8, 32);
-                } else if (!parsedChecksum && classCChecksum) {
-                    System.arraycopy(classC, 8, clear, 8, 32);
-                } else if (!parsedChecksum && classCSwappedChecksum) {
-                    System.arraycopy(classCSwapped, 8, clear, 8, 32);
-                }
-            } finally {
-                wipe(swapped);
-                wipe(classC);
-                wipe(classCSwapped);
-            }
-        } else if (!isLinkLocalOrMulticast(clear)) {
-            byte[] expectedRemote = dataClass == OrdinaryIkeAuth.DataClass.CLASS_D ? remoteClassD : remoteClassC;
-            byte[] expectedLocal = dataClass == OrdinaryIkeAuth.DataClass.CLASS_D ? localClassD : localClassC;
-            System.arraycopy(expectedRemote, 0, clear, 8, 16);
-            System.arraycopy(expectedLocal, 0, clear, 24, 16);
-        }
-        java.util.function.Consumer<String> logger = diagnosticLogger;
-        if (logger != null) {
-            logger.accept(String.format(
-                    java.util.Locale.US,
-                    "[NormalLink acceptIp] type=%d dataClass=%s encSrc=%s encDst=%s clearSrc=%s clearDst=%s clearLen=%d",
-                    frame.type,
-                    dataClass,
-                    IdsIpv6TcpRouter.formatIpv6(Arrays.copyOfRange(packet, 8, 24)),
-                    IdsIpv6TcpRouter.formatIpv6(Arrays.copyOfRange(packet, 24, 40)),
-                    IdsIpv6TcpRouter.formatIpv6(Arrays.copyOfRange(clear, 8, 24)),
-                    IdsIpv6TcpRouter.formatIpv6(Arrays.copyOfRange(clear, 24, 40)),
-                    clear.length));
-        }
-        try {
-            return new DeliveredIp(
-                    dataClass,
-                    true,
-                    clear);
-        } finally {
-            wipe(clear);
-        }
-    }
-
-    /**
-     * A responder has no usable Child SA until the Watch completes a fresh
-     * IKE_AUTH. A link-local multicast ESP packet queued by the Watch's
-     * previous, already closed connection can therefore arrive before or
-     * during SA_INIT/Intermediate, but cannot be authenticated by this new
-     * pipe. Drop only that exact pre-Child-SA shape so ERTM can ACK it and
-     * wait for IKE; never decrypt or deliver it.
-     */
-    private boolean isDiscardablePreSaStaleEsp(
-            NetworkRelayPacketCodec.DecodedFrame frame) {
-        byte[] packet = frame.ipPacket;
-        if (frame.type != NetworkRelayPacketCodec.TYPE_ENCAPSULATED_6LOWPAN
-                && frame.type != NetworkRelayPacketCodec.TYPE_UNCOMPRESSED_IP
-                && frame.type != NetworkRelayPacketCodec.TYPE_KNOWN_IPV6_ESP
-                && frame.type != NetworkRelayPacketCodec.TYPE_KNOWN_IPV6_ESP_ECT0
-                && frame.type != NetworkRelayPacketCodec.TYPE_KNOWN_IPV6_ESP_CLASS_C
-                && frame.type != NetworkRelayPacketCodec.TYPE_KNOWN_IPV6_ESP_CLASS_C_ECT0) {
-            return false;
-        }
-        if (packet == null
-                || packet.length
-                < NetworkRelayPacketCodec.IPV6_HEADER_LENGTH
-                + OrdinaryChildSaCrypto.CHILD_SPI_LENGTH
-                + 4
-                || ((packet[0] & 0xf0) >>> 4) != 6
-                || be16(packet, 4)
-                != packet.length
-                - NetworkRelayPacketCodec.IPV6_HEADER_LENGTH
-                || (packet[6] & 0xff)
-                != OrdinaryChildSaCrypto.ESP_PROTOCOL_NUMBER) {
-            return false;
-        }
-        boolean matchesNeitherSa =
-                !classD.matchesInboundEspPacket(packet)
-                        && !classC.matchesInboundEspPacket(packet);
-        if (matchesNeitherSa) {
-            return true;
-        }
-        if (!classD.childSaEstablished() || !classC.childSaEstablished()) {
-            return true;
-        }
-        return false;
-    }
-
-    private static boolean tcpChecksumMatches(byte[] packet) {
-        Ipv6TcpPacketCodec.Packet decoded = null;
-        try {
-            decoded = Ipv6TcpPacketCodec.decode(packet, true);
-            return true;
-        } catch (RuntimeException ignored) {
-            return false;
-        } finally {
-            if (decoded != null) {
-                decoded.close();
-            }
-        }
-    }
-
-    private OrdinaryIkeAuth.DataClass espDataClass(
-            int relayType,
-            byte[] packet,
-            int relayFrameIndex,
-            int relayFrameCount) {
-        boolean classDSpiMatch =
-                classD.matchesInboundEspPacket(
-                        packet);
-        boolean classCSpiMatch =
-                classC.matchesInboundEspPacket(
-                        packet);
-        if (classDSpiMatch && !classCSpiMatch) {
-            return OrdinaryIkeAuth.DataClass.CLASS_D;
-        }
-        if (classCSpiMatch && !classDSpiMatch) {
-            return OrdinaryIkeAuth.DataClass.CLASS_C;
-        }
-        if (relayType
-                == NetworkRelayPacketCodec
-                .TYPE_KNOWN_IPV6_ESP_CLASS_C
-                || relayType
-                == NetworkRelayPacketCodec
-                .TYPE_KNOWN_IPV6_ESP_CLASS_C_ECT0) {
-            requireInboundAddresses(
-                    OrdinaryIkeAuth.DataClass.CLASS_C,
-                    packet);
-            return OrdinaryIkeAuth.DataClass.CLASS_C;
-        }
-        if (relayType
-                == NetworkRelayPacketCodec
-                .TYPE_KNOWN_IPV6_ESP
-                || relayType
-                == NetworkRelayPacketCodec
-                .TYPE_KNOWN_IPV6_ESP_ECT0) {
-            requireInboundAddresses(
-                    OrdinaryIkeAuth.DataClass.CLASS_D,
-                    packet);
-            return OrdinaryIkeAuth.DataClass.CLASS_D;
-        }
-        if (addressesMatch(
-                packet,
-                remoteClassD,
-                localClassD)) {
-            return OrdinaryIkeAuth.DataClass.CLASS_D;
-        }
-        if (addressesMatch(
-                packet,
-                remoteClassC,
-                localClassC)) {
-            return OrdinaryIkeAuth.DataClass.CLASS_C;
-        }
-        throw new IllegalArgumentException(
-                "UNKNOWN-SA DIAGNOSTIC: ESP packet cannot be uniquely "
-                        + "assigned to a Child SA: "
-                        + "relayType="
-                        + relayType
-                        + " relayFrameIndex="
-                        + relayFrameIndex
-                        + " relayFrameCount="
-                        + relayFrameCount
-                        + " ertmTxSeq="
-                        + transport.lastInboundTxSequence()
-                        + " ertmReqSeq="
-                        + transport.lastInboundRequestSequence()
-                        + " ertmInformationBytes="
-                        + transport.lastInboundInformationLength()
-                        + " length="
-                        + packet.length
-                        + " nextHeader="
-                        + (packet[6] & 0xff)
-                        + " hopLimit="
-                        + (packet[7] & 0xff)
-                        + " payloadLengthMatches="
-                        + (be16(packet, 4)
-                        == packet.length
-                        - NetworkRelayPacketCodec.IPV6_HEADER_LENGTH)
-                        + " sourceKind="
-                        + safeAddressKind(
-                                packet,
-                                8)
-                        + " destinationKind="
-                        + safeAddressKind(
-                                packet,
-                                24)
-                        + " classDSpiMatch="
-                        + classDSpiMatch
-                        + " classCSpiMatch="
-                        + classCSpiMatch
-                        + " localRole="
-                        + localRole
-                        + " pipePhase="
-                        + phase
-                        + " continuationStarted="
-                        + ordinaryContinuationStarted
-                        + " classDPhase="
-                        + classD.phase()
-                        + " classCPhase="
-                        + classC.phase()
-                        + " classDChildEstablished="
-                        + classD.childSaEstablished()
-                        + " classCChildEstablished="
-                        + classC.childSaEstablished()
-                        + " classDEstablished="
-                        + classD.established()
-                        + " classCEstablished="
-                        + classC.established()
-                        + " stalePredicateRole="
-                        + (localRole
-                        == NrLinkBluetoothPrelude.LocalRole.RESPONDER)
-                        + " stalePredicatePhase="
-                        + (phase == Phase.CLASS_D)
-                        + " stalePredicateNoDChild="
-                        + !classD.childSaEstablished()
-                        + " stalePredicateNoCChild="
-                        + !classC.childSaEstablished()
-                        + " stalePredicateType3="
-                        + (relayType
-                        == NetworkRelayPacketCodec
-                                .TYPE_ENCAPSULATED_6LOWPAN)
-                        + "; address/SPI/packet bytes logged=false");
-    }
-
-    private OrdinaryIkeAuth.DataClass inferClearDataClass(
-            byte[] packet) {
-        if (packet.length >= 40
-                && ((packet[0] & 0xf0) >>> 4) == 6) {
-            if (addressesMatch(
-                    packet,
-                    remoteClassD,
-                    localClassD)) {
-                return OrdinaryIkeAuth.DataClass.CLASS_D;
-            }
-            if (addressesMatch(
-                    packet,
-                    remoteClassC,
-                    localClassC)) {
-                return OrdinaryIkeAuth.DataClass.CLASS_C;
-            }
-        }
-        return null;
-    }
-
-    private void validateAuthoritativeAddresses() {
-        if (addressesValidated) {
-            return;
-        }
-        AppleNetworkRelayInnerAddresses learned =
-                classD.copyAuthoritativeAddresses();
-        byte[] learnedLocalD =
-                learned.localClassD(
-                        localRole);
-        byte[] learnedRemoteD =
-                learned.remoteClassD(
-                        localRole);
-        byte[] learnedLocalC =
-                learned.localClassC(
-                        localRole);
-        byte[] learnedRemoteC =
-                learned.remoteClassC(
-                        localRole);
-        try {
-            if (localRole
-                    == NrLinkBluetoothPrelude.LocalRole.RESPONDER) {
-                if (!Arrays.equals(
-                        localClassD,
-                        learnedLocalD)
-                        || !Arrays.equals(
-                        remoteClassD,
-                        learnedRemoteD)
-                        || !Arrays.equals(
-                        localClassC,
-                        learnedLocalC)
-                        || !Arrays.equals(
-                        remoteClassC,
-                        learnedRemoteC)) {
-                    throw new IllegalArgumentException(
-                            "Local IKE responder changed its "
-                                    + "authoritative address quartet");
-                }
-            } else {
-                if (relayDecoder.bufferedLength() != 0) {
-                    throw new IllegalStateException(
-                            "Cannot replace provisional addresses with "
-                                    + "a partial NetworkRelay frame buffered");
-                }
-                boolean projectionChanged =
-                        !Arrays.equals(localClassD, learnedLocalD)
-                                || !Arrays.equals(remoteClassD, learnedRemoteD);
-                if (projectionChanged && diagnosticLogger != null) {
-                    diagnosticLogger.accept(
-                            "NORMAL IKE: Watch responder quartet replaced "
-                                    + "the provisional address projection.");
-                }
-                System.arraycopy(
-                        learnedLocalD,
-                        0,
-                        localClassD,
-                        0,
-                        localClassD.length);
-                System.arraycopy(
-                        learnedRemoteD,
-                        0,
-                        remoteClassD,
-                        0,
-                        remoteClassD.length);
-                System.arraycopy(
-                        learnedLocalC,
-                        0,
-                        localClassC,
-                        0,
-                        localClassC.length);
-                System.arraycopy(
-                        learnedRemoteC,
-                        0,
-                        remoteClassC,
-                        0,
-                        remoteClassC.length);
-                relayDecoder.close();
-                relayDecoder =
-                        new NetworkRelayPacketCodec.StreamDecoder(
-                                remoteClassD,
-                                localClassD);
-            }
-            addressesValidated = true;
-        } finally {
-            learned.destroy();
-            wipe(learnedLocalD);
-            wipe(learnedRemoteD);
-            wipe(learnedLocalC);
-            wipe(learnedRemoteC);
-        }
-    }
-
-    private void requireOutboundAddresses(
-            OrdinaryIkeAuth.DataClass dataClass,
-            byte[] packet) {
-        requireIpv6(
-                packet);
-        if (isLinkLocalOrMulticast(packet)) {
-            return;
-        }
-        byte[] source =
-                dataClass
-                == OrdinaryIkeAuth.DataClass.CLASS_D
-                        ? localClassD
-                        : localClassC;
-        byte[] destination =
-                dataClass
-                == OrdinaryIkeAuth.DataClass.CLASS_D
-                        ? remoteClassD
-                        : remoteClassC;
-        if (addressesMatch(packet, source, destination)
-                || addressesMatch(packet, destination, source)
-                || sameHostPair(packet, localClassD, remoteClassD)
-                || sameHostPair(packet, remoteClassD, localClassD)) {
-            return;
-        }
-        byte[] storedSource = dataClass == OrdinaryIkeAuth.DataClass.CLASS_D
-                ? storedLocalClassD
-                : storedLocalClassC;
-        byte[] storedDestination = dataClass == OrdinaryIkeAuth.DataClass.CLASS_D
-                ? storedRemoteClassD
-                : storedRemoteClassC;
-        if (storedSource != null
-                && addressesMatch(packet, storedSource, storedDestination)) {
-            return;
-        }
-        throw new IllegalArgumentException(
-                "Outbound IPv6 addresses do not match "
-                        + dataClass
-                        + " local/remote roles");
-    }
-
     /**
      * Allows TCP closes aimed at the quartet persisted with the pair when
      * this IKE exchange assigned the opposite addresses.
@@ -1452,152 +1108,19 @@ final class NormalLinkPipeSession implements AutoCloseable {
             byte[] localC,
             byte[] remoteC) {
         requireUsable();
-        if (localD == null || remoteD == null || localC == null || remoteC == null) {
-            throw new IllegalArgumentException("Stored inner addresses are absent");
-        }
-        wipe(storedLocalClassD);
-        wipe(storedRemoteClassD);
-        wipe(storedLocalClassC);
-        wipe(storedRemoteClassC);
-        storedLocalClassD = localD.clone();
-        storedRemoteClassD = remoteD.clone();
-        storedLocalClassC = localC.clone();
-        storedRemoteClassC = remoteC.clone();
+        ipTransport.acceptStoredInnerAddresses(
+                localD,
+                remoteD,
+                localC,
+                remoteC);
     }
 
-    private static boolean isLinkLocalOrMulticast(byte[] packet) {
-        if (packet == null || packet.length < 40) {
-            return false;
-        }
-        if ((packet[24] & 0xff) == 0xff) {
-            return true;
-        }
-        if ((packet[8] & 0xff) == 0xfe && (packet[9] & 0xc0) == 0x80) {
-            return true;
-        }
-        if ((packet[24] & 0xff) == 0xfe && (packet[25] & 0xc0) == 0x80) {
-            return true;
-        }
-        return false;
-    }
-
-    private void requireInboundAddresses(
-            OrdinaryIkeAuth.DataClass dataClass,
-            byte[] packet) {
-        byte[] source =
-                dataClass
-                == OrdinaryIkeAuth.DataClass.CLASS_D
-                        ? remoteClassD
-                        : remoteClassC;
-        byte[] destination =
-                dataClass
-                == OrdinaryIkeAuth.DataClass.CLASS_D
-                        ? localClassD
-                        : localClassC;
-        if (!addressesMatch(
-                packet,
-                source,
-                destination)) {
-            throw new IllegalArgumentException(
-                    "Inbound IPv6 addresses do not match "
-                            + dataClass
-                            + " remote/local roles");
-        }
-    }
-
-    /** Class marker (byte 9) may differ from the SA that carries the packet. */
-    private static boolean sameHostPair(
-            byte[] packet,
-            byte[] source,
-            byte[] destination) {
-        if (packet == null
-                || packet.length < 40
-                || source == null
-                || source.length != 16
-                || destination == null
-                || destination.length != 16) {
-            return false;
-        }
-        for (int index = 0; index < 16; index++) {
-            if (index == 9) {
-                continue;
-            }
-            if (packet[8 + index] != source[index]
-                    || packet[24 + index] != destination[index]) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean addressesMatch(
-            byte[] packet,
-            byte[] source,
-            byte[] destination) {
-        if (packet == null
-                || packet.length < 40) {
-            return false;
-        }
-        for (int index = 0;
-                index < 16;
-                index++) {
-            if (packet[8 + index]
-                    != source[index]
-                    || packet[24 + index]
-                    != destination[index]) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static String safeAddressKind(
-            byte[] packet,
-            int offset) {
-        if (packet == null
-                || offset < 0
-                || offset > packet.length - 16) {
-            return "TRUNCATED";
-        }
-        if ((packet[offset] & 0xff) == 0xff) {
-            return "MULTICAST";
-        }
-        if ((packet[offset] & 0xff) == 0xfe
-                && (packet[offset + 1] & 0xc0) == 0x80) {
-            return "LINK_LOCAL";
-        }
-        byte[] prefix = new byte[]{
-                (byte) 0xfd, 0x74, 0x65, 0x72,
-                0x6d, 0x6e, 0x75, 0x73,
-                0x00
-        };
-        for (int index = 0;
-                index < prefix.length;
-                index++) {
-            if (packet[offset + index] != prefix[index]) {
-                return "OTHER";
-            }
-        }
-        int marker = packet[offset + 9] & 0xff;
-        if (marker == 0x0d) {
-            return "APPLE_CLASS_D";
-        }
-        if (marker == 0x0c) {
-            return "APPLE_CLASS_C";
-        }
-        return "APPLE_OTHER";
-    }
-
-    private static void requireIpv6(
-            byte[] packet) {
-        if (packet == null
-                || packet.length < 40
-                || (packet[0] & 0xf0) != 0x60
-                || (((packet[4] & 0xff) << 8)
-                | (packet[5] & 0xff))
-                != packet.length - 40) {
-            throw new IllegalArgumentException(
-                    "A complete baseline IPv6 packet is required");
+    private void validateAuthoritativeAddresses() {
+        if (ipTransport.validateAuthoritativeAddresses(
+                classD,
+                relayDecoder.bufferedLength())) {
+            relayDecoder.close();
+            relayDecoder = ipTransport.newRelayDecoder();
         }
     }
 
@@ -1633,6 +1156,18 @@ final class NormalLinkPipeSession implements AutoCloseable {
         return emitted;
     }
 
+    private byte[] enqueueOrSendOrdinaryRelay(byte[] relay) {
+        if (transport.transmitBlocked() || !deferredOrdinary.isEmpty()
+                || transport.outstandingCount() >= L2capErtmSession.TARGET_TX_WINDOW) {
+            if (deferredOrdinary.size() >= 32) {
+                throw new IllegalStateException("ERTM deferred IKE queue full");
+            }
+            deferredOrdinary.addLast(relay.clone());
+            return null;
+        }
+        return transport.sendInformation(relay);
+    }
+
     private byte[] encodeOrdinary(
             OrdinaryClassDSession.Outbound ordinary) {
         byte[] relay = null;
@@ -1640,14 +1175,7 @@ final class NormalLinkPipeSession implements AutoCloseable {
             relay =
                     NetworkRelayPacketCodec.encodeIke(
                             ordinary.ikePacket);
-            if (transport.transmitBlocked() || !deferredOrdinary.isEmpty()
-                    || transport.outstandingCount() >= L2capErtmSession.TARGET_TX_WINDOW) {
-                if (deferredOrdinary.size() >= 32) throw new IllegalStateException("ERTM deferred IKE queue full");
-                deferredOrdinary.addLast(relay.clone());
-                return null;
-            }
-            return transport.sendInformation(
-                    relay);
+            return enqueueOrSendOrdinaryRelay(relay);
         } finally {
             wipe(relay);
             ordinary.destroy();
@@ -1677,19 +1205,15 @@ final class NormalLinkPipeSession implements AutoCloseable {
         resourcesDestroyed = true;
         while (!deferredOrdinary.isEmpty()) wipe(deferredOrdinary.removeFirst());
         relayDecoder.close();
+        if (legacyS3IkeHandler != null) {
+            legacyS3IkeHandler.close();
+        }
         classD.close();
         classC.close();
         transport.close();
         wipe(localPrelude);
         wipe(expectedRemotePrelude);
-        wipe(localClassD);
-        wipe(remoteClassD);
-        wipe(localClassC);
-        wipe(remoteClassC);
-        wipe(storedLocalClassD);
-        wipe(storedRemoteClassD);
-        wipe(storedLocalClassC);
-        wipe(storedRemoteClassC);
+        ipTransport.destroy();
     }
 
     @Override
@@ -1699,13 +1223,6 @@ final class NormalLinkPipeSession implements AutoCloseable {
         }
         destroyResources();
         phase = Phase.DESTROYED;
-    }
-
-    private static int be16(
-            byte[] value,
-            int offset) {
-        return ((value[offset] & 0xff) << 8)
-                | (value[offset + 1] & 0xff);
     }
 
     private static int be32(

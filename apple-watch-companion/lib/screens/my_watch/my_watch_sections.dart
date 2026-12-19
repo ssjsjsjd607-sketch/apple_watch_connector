@@ -1,0 +1,571 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import '../../l10n/strings.dart';
+import '../../models/watch_connection_state.dart';
+import '../../theme/companion_spacing.dart';
+import '../../theme/ios_colors.dart';
+import '../../widgets/ios_list_section.dart';
+import '../../widgets/ios_list_tile.dart';
+import '../../widgets/liquid_glass/liquid_glass_surface.dart';
+import '../connection/watch_diagnostics_screen.dart';
+import 'about_device_screen.dart';
+import 'accessibility_screen.dart';
+import 'app_view_screen.dart';
+import 'clock_sync_screen.dart';
+import 'display_brightness_screen.dart';
+import 'general_settings_screen.dart';
+import 'gestures_screen.dart';
+import 'health_activity_screen.dart';
+import 'notifications_screen.dart';
+import 'orientation_screen.dart';
+import 'phone_services_screen.dart';
+import 'privacy_sensors_screen.dart';
+import 'software_update_screen.dart';
+import 'sounds_haptics_screen.dart';
+import 'storage_screen.dart';
+import 'watch_unlock_screen.dart';
+
+class MyWatchSettingsGroups extends StatelessWidget {
+  final WatchConnectionState connection;
+  final bool updateBadge;
+  final ValueChanged<Widget> onPushScreen;
+
+  const MyWatchSettingsGroups({
+    super.key,
+    required this.connection,
+    required this.updateBadge,
+    required this.onPushScreen,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Strings.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Group 1: Watch interactive surfaces (Notifications, Health, Clock, App View)
+        if (connection.features.notifications ||
+            connection.features.watchNotifications ||
+            connection.features.health ||
+            connection.features.phoneServices ||
+            connection.features.watchSettings ||
+            defaultTargetPlatform == TargetPlatform.android)
+          IosListSection(
+            margin: const EdgeInsets.fromLTRB(
+              CompanionSpacing.pageInset,
+              10,
+              CompanionSpacing.pageInset,
+              8,
+            ),
+            children: [
+              if (connection.features.notifications ||
+                  connection.features.watchNotifications)
+                IosListTile(
+                  icon: CupertinoIcons.bell_fill,
+                  iconBackgroundColor: IosColors.systemRed,
+                  title: s.notifications,
+                  onTap: () => onPushScreen(const NotificationsScreen()),
+                ),
+              if (connection.features.phoneServices)
+                IosListTile(
+                  icon: CupertinoIcons.phone_fill,
+                  iconBackgroundColor: IosColors.systemGreen,
+                  title: s.phoneServices,
+                  onTap: () => onPushScreen(const PhoneServicesScreen()),
+                ),
+              if (defaultTargetPlatform == TargetPlatform.android)
+                IosListTile(
+                  icon: CupertinoIcons.lock_fill,
+                  iconBackgroundColor: IosColors.systemIndigo,
+                  title: s.androidWatchUnlock,
+                  onTap: () => onPushScreen(const WatchUnlockScreen()),
+                ),
+              if (connection.features.health)
+                IosListTile(
+                  icon: CupertinoIcons.heart_fill,
+                  iconBackgroundColor: IosColors.activityRed,
+                  title: s.activityHealth,
+                  onTap: () => onPushScreen(const HealthActivityScreen()),
+                ),
+              if (connection.features.watchSettings ||
+                  defaultTargetPlatform == TargetPlatform.android)
+                IosListTile(
+                  icon: CupertinoIcons.clock_fill,
+                  iconBackgroundColor: IosColors.systemOrange,
+                  title: s.watchClockTitle,
+                  onTap: () => onPushScreen(const ClockSyncScreen()),
+                ),
+              if (connection.features.watchSettings)
+                IosListTile(
+                  icon: CupertinoIcons.circle_grid_hex_fill,
+                  iconBackgroundColor: IosColors.systemBlue,
+                  title: s.appViewTitle,
+                  onTap: () => onPushScreen(const AppViewScreen()),
+                ),
+            ],
+          ),
+        // Group 2: System & Watch Preferences (General, Display & Brightness,
+        // Sounds & Haptics, Gestures, Accessibility, Privacy & Sensors,
+        // Orientation, Updates, Storage)
+        if (connection.features.watchSettings ||
+            connection.features.telemetry ||
+            connection.features.softwareUpdates)
+          IosListSection(
+            margin: const EdgeInsets.fromLTRB(
+              CompanionSpacing.pageInset,
+              8,
+              CompanionSpacing.pageInset,
+              12,
+            ),
+            children: [
+              IosListTile(
+                icon: CupertinoIcons.gear_alt_fill,
+                iconBackgroundColor: IosColors.systemGray,
+                title: s.general,
+                trailing: updateBadge ? const MyWatchUpdateCountBadge() : null,
+                onTap: () => onPushScreen(const GeneralSettingsScreen()),
+              ),
+              if (connection.features.watchSettings)
+                IosListTile(
+                  icon: CupertinoIcons.sun_max_fill,
+                  iconBackgroundColor: IosColors.systemBlue,
+                  title: s.displayBrightnessTitle,
+                  onTap: () => onPushScreen(const DisplayBrightnessScreen()),
+                ),
+              if (connection.features.watchSettings)
+                IosListTile(
+                  icon: CupertinoIcons.speaker_2_fill,
+                  iconBackgroundColor: IosColors.systemPink,
+                  title: s.soundsHapticsTitle,
+                  onTap: () => onPushScreen(const SoundsHapticsScreen()),
+                ),
+              if (connection.features.watchSettings)
+                IosListTile(
+                  icon: CupertinoIcons.hand_raised_fill,
+                  iconBackgroundColor: IosColors.systemIndigo,
+                  title: s.gesturesTitle,
+                  onTap: () => onPushScreen(const GesturesScreen()),
+                ),
+              if (connection.features.watchSettings)
+                IosListTile(
+                  icon: CupertinoIcons.person_circle_fill,
+                  iconBackgroundColor: IosColors.systemBlue,
+                  title: s.accessibilityTitle,
+                  onTap: () => onPushScreen(const AccessibilityScreen()),
+                ),
+              if (connection.features.watchSettings)
+                IosListTile(
+                  icon: CupertinoIcons.lock_shield_fill,
+                  iconBackgroundColor: IosColors.systemBlue,
+                  title: s.privacySensorsTitle,
+                  onTap: () => onPushScreen(const PrivacySensorsScreen()),
+                ),
+              if (connection.features.watchSettings)
+                IosListTile(
+                  icon: CupertinoIcons.arrow_2_circlepath,
+                  iconBackgroundColor: IosColors.systemBlue,
+                  title: s.watchOrientationTitle,
+                  onTap: () => onPushScreen(const OrientationScreen()),
+                ),
+              if (connection.features.softwareUpdates)
+                IosListTile(
+                  icon: CupertinoIcons.arrow_down_circle_fill,
+                  iconBackgroundColor: IosColors.systemIndigo,
+                  title: s.softwareUpdate,
+                  trailing: updateBadge
+                      ? const MyWatchUpdateCountBadge()
+                      : null,
+                  onTap: () => onPushScreen(const SoftwareUpdateScreen()),
+                ),
+              if (connection.features.telemetry)
+                IosListTile(
+                  icon: CupertinoIcons.tray_full_fill,
+                  iconBackgroundColor: IosColors.systemTeal,
+                  title: s.storage,
+                  onTap: () => onPushScreen(const StorageScreen()),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class MyWatchSettingsSearchResults extends StatelessWidget {
+  final WatchConnectionState connection;
+  final String query;
+  final VoidCallback onOpenConnection;
+  final VoidCallback onOpenFaceLibrary;
+  final ValueChanged<Widget> onPushScreen;
+
+  const MyWatchSettingsSearchResults({
+    super.key,
+    required this.connection,
+    required this.query,
+    required this.onOpenConnection,
+    required this.onOpenFaceLibrary,
+    required this.onPushScreen,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Strings.of(context);
+    final entries = <({String title, String keywords, IconData icon, Color color, VoidCallback onTap})>[
+      (
+        title: s.allWatches,
+        keywords:
+            'watch pair bluetooth wifi connect disconnect unpair часы пара',
+        icon: CupertinoIcons.link,
+        color: IosColors.systemOrange,
+        onTap: onOpenConnection,
+      ),
+      (
+        title: s.pingWatchTitle,
+        keywords:
+            'ping find watch ring locate sound найти часы пинг позвонить '
+            '워치 찾기 핑 울리기 查找手表 呼叫手表 响铃',
+        icon: CupertinoIcons.bell_fill,
+        color: IosColors.systemGreen,
+        onTap: onOpenConnection,
+      ),
+      if (connection.features.nativeFaces)
+        (
+          title: s.myFaces,
+          keywords: 'faces циферблаты edit reorder delete',
+          icon: CupertinoIcons.square_grid_2x2_fill,
+          color: IosColors.systemOrange,
+          onTap: onOpenFaceLibrary,
+        ),
+      if (defaultTargetPlatform == TargetPlatform.android)
+        (
+          title: s.androidWatchUnlock,
+          keywords: 'unlock passcode fingerprint разблокировка 解锁 잠금',
+          icon: CupertinoIcons.lock_fill,
+          color: IosColors.systemIndigo,
+          onTap: () => onPushScreen(const WatchUnlockScreen()),
+        ),
+      if (connection.features.notifications ||
+          connection.features.watchNotifications)
+        (
+          title: s.notifications,
+          keywords:
+              'notifications mirror alerts sms indicator previews privacy cover to mute '
+              'уведомления индикатор превью конфиденциальность прикрытие '
+              '알림 표시기 미리보기 개인정보 가려서 소리 끄기 '
+              '通知 指示器 预览 隐私 遮盖静音',
+          icon: CupertinoIcons.bell_fill,
+          color: IosColors.systemRed,
+          onTap: () => onPushScreen(const NotificationsScreen()),
+        ),
+      if (connection.features.phoneServices)
+        (
+          title: s.phoneServices,
+          keywords: 'phone calls sms messages contacts recents',
+          icon: CupertinoIcons.phone_fill,
+          color: IosColors.systemGreen,
+          onTap: () => onPushScreen(const PhoneServicesScreen()),
+        ),
+      if (connection.features.health)
+        (
+          title: s.activityHealth,
+          keywords:
+              'health fitness rings heart sleep ecg workouts здоровье фитнес пульс сон',
+          icon: CupertinoIcons.heart_fill,
+          color: IosColors.activityRed,
+          onTap: () => onPushScreen(const HealthActivityScreen()),
+        ),
+      if (connection.features.watchSettings ||
+          defaultTargetPlatform == TargetPlatform.android)
+        (
+          title: s.watchClockTitle,
+          keywords:
+              '${s.clockSyncTitle} ${s.clockAlarms} ${s.clockTimers} ${s.clockCities} '
+              'clock 24 hour speak time chimes bells birds taptic digits terse morse speed '
+              'часы перезвон колокольчики птицы тактильное время проговаривание '
+              '시계 차임 탭틱 말하기 모스 24시간 时钟 报时 铃声 鸟鸣 触感 莫尔斯',
+          icon: CupertinoIcons.clock_fill,
+          color: IosColors.systemOrange,
+          onTap: () => onPushScreen(const ClockSyncScreen()),
+        ),
+      if (connection.features.watchSettings)
+        (
+          title: s.appViewTitle,
+          keywords:
+              'app view grid list launcher apps icons вид приложений сетка список '
+              '앱 보기 격자 목록 App 视图 网格 列表',
+          icon: CupertinoIcons.circle_grid_hex_fill,
+          color: IosColors.systemBlue,
+          onTap: () => onPushScreen(const AppViewScreen()),
+        ),
+      if (connection.features.watchSettings ||
+          connection.features.telemetry ||
+          connection.features.softwareUpdates) ...[
+        (
+          title: s.general,
+          keywords:
+              'general основные settings now playing media weather maps compass '
+              'return to clock auto launch nightstand screenshots background app refresh handoff '
+              'focus dnd do not disturb workout temperature celsius fahrenheit units metric us uk '
+              'restart reboot перезагрузка перезагрузить 재시동 重启 重新启动 '
+              'воспроизведение погода карты компас возврат циферблат автозапуск ночной режим '
+              'снимки экрана обновление контента не беспокоить единицы цельсий метрическая '
+              '일반 시계로 돌아가기 탁상시계 스크린샷 백그라운드 방해금지 단위 섭씨 화씨 '
+              '通用 返回表盘 自动启动 床头钟 截屏 后台刷新 接力 专注 勿扰 温度 单位 公制',
+          icon: CupertinoIcons.gear_alt_fill,
+          color: IosColors.systemGray,
+          onTap: () => onPushScreen(const GeneralSettingsScreen()),
+        ),
+        (
+          title: s.about,
+          keywords: 'about model serial mac wifi seid об устройстве о часах',
+          icon: CupertinoIcons.info_circle_fill,
+          color: IosColors.systemBlue,
+          onTap: () => onPushScreen(const AboutDeviceScreen()),
+        ),
+      ],
+      if (connection.features.watchSettings)
+        (
+          title: s.displayBrightnessTitle,
+          keywords:
+              'display brightness always on complications text size bold wake wrist raise crown duration '
+              'экран дисплей яркость всегда включено размер текста жирный активация поднятие запястья '
+              '디스플레이 밝기 항상 표시 상시표시 텍스트 크기 볼드체 깨우기 손목 '
+              '显示 亮度 全天候 文字大小 粗体 抬腕 唤醒 时长',
+          icon: CupertinoIcons.sun_max_fill,
+          color: IosColors.systemBlue,
+          onTap: () => onPushScreen(const DisplayBrightnessScreen()),
+        ),
+      if (connection.features.watchSettings)
+        (
+          title: s.soundsHapticsTitle,
+          keywords:
+              'sounds haptics crown haptic prominent cover to mute audio silent volume alerts '
+              'звуки тактильные сигналы отклик колёсико колесико чёткий четкий прикрытие бесшумный громкость '
+              '사운드 햅틱 크라운 뚜렷한 가려서 소리 끄기 음량 무음 알림 '
+              '声音 触感 表冠 显著触感 遮盖静音 静音 音量 提醒',
+          icon: CupertinoIcons.speaker_2_fill,
+          color: IosColors.systemPink,
+          onTap: () => onPushScreen(const SoundsHapticsScreen()),
+        ),
+      if (connection.features.watchSettings)
+        (
+          title: s.gesturesTitle,
+          keywords:
+              'gestures hand double tap playback play pause skip smart stack advance select vision pro wrist flick cover to mute '
+              'жесты рукой двойное сжатие касание воспроизведение пауза пропустить смарт-стопка листать выбрать vision pro взмах запястьем прикрытие '
+              '제스처 손 더블 탭 재생 일시 정지 건너뛰기 스마트 스택 다음 선택 손목 돌리기 가려서 소리 끄기 '
+              '手势 手部 互点两下 播放 暂停 跳过 智能叠放 向下滚动 选择 轻甩手腕 遮盖静音',
+          icon: CupertinoIcons.hand_raised_fill,
+          color: IosColors.systemIndigo,
+          onTap: () => onPushScreen(const GesturesScreen()),
+        ),
+      if (connection.features.watchSettings)
+        (
+          title: s.accessibilityTitle,
+          keywords:
+              'accessibility zoom grayscale transparency contrast on off labels button shapes minimum brightness reduce motion autoplay message effects mono audio balance stereo assistive touch assistivetouch quick actions '
+              'универсальный доступ увеличение оттенки серого прозрачность контраст этикетки фигуры кнопок минимальная яркость уменьшение движения автовоспроизведение моно аудио баланс звука assistivetouch быстрые действия '
+              '손쉬운 사용 확대 축소 흑백 음영 투명도 대비 켬 끔 레이블 버튼 모양 최소 밝기 동작 줄이기 메시지 효과 자동 재생 모노 오디오 밸런스 assistivetouch 빠른 동작 '
+              '辅助功能 缩放 灰度 降低透明度 增强对比度 开关标签 按钮形状 最低亮度 减弱动态效果 自动播放信息效果 单声道 音频平衡 辅助触控 快速操作',
+          icon: CupertinoIcons.person_circle_fill,
+          color: IosColors.systemBlue,
+          onTap: () => onPushScreen(const AccessibilityScreen()),
+        ),
+      if (connection.features.watchSettings)
+        (
+          title: s.privacySensorsTitle,
+          keywords:
+              'privacy sensors heart rate bpm high low threshold irregular rhythm cardio fitness tracking respiratory rate time in daylight blood oxygen spo2 sleep focus theater mode complications locked '
+              'конфиденциальность датчики пульс сердце уд/мин порог высокий низкий нерегулярный ритм кардиовыносливость отслеживание фитнеса частота дыхания дневной свет кислород в крови spo2 режим сна театра расширения блокировка '
+              '개인정보 보호 센서 심박수 bpm 고심박수 저심박수 임계값 불규칙한 박동 심폐 피트니스 추적 호흡수 일광 시간 혈중 산소 spo2 수면 극장 컴플리케이션 잠금 '
+              '隐私 传感器 心率 高心率 低心率 阈值 次/分 心律不齐 有氧适能 体能跟踪 呼吸频率 日光下时间 血氧 spo2 睡眠 影院 复杂功能 锁定',
+          icon: CupertinoIcons.lock_shield_fill,
+          color: IosColors.systemBlue,
+          onTap: () => onPushScreen(const PrivacySensorsScreen()),
+        ),
+      if (connection.features.watchSettings)
+        (
+          title: s.watchOrientationTitle,
+          keywords:
+              'orientation wrist crown left right положение запястье рука колесико '
+              '방향 손목 크라운 왼쪽 오른쪽 方向 手腕 表冠 左 右',
+          icon: CupertinoIcons.arrow_2_circlepath,
+          color: IosColors.systemBlue,
+          onTap: () => onPushScreen(const OrientationScreen()),
+        ),
+      if (connection.features.softwareUpdates)
+        (
+          title: s.softwareUpdate,
+          keywords: 'software update watchos ota обновление по',
+          icon: CupertinoIcons.arrow_down_circle_fill,
+          color: IosColors.systemIndigo,
+          onTap: () => onPushScreen(const SoftwareUpdateScreen()),
+        ),
+      if (connection.features.telemetry)
+        (
+          title: s.storage,
+          keywords: 'storage capacity memory songs photos хранилище память',
+          icon: CupertinoIcons.tray_full_fill,
+          color: IosColors.systemTeal,
+          onTap: () => onPushScreen(const StorageScreen()),
+        ),
+      (
+        title: s.watchDiagnostics,
+        keywords: 'diagnostics logs bridge hal диагностика журнал',
+        icon: CupertinoIcons.waveform_path_ecg,
+        color: IosColors.systemGreen,
+        onTap: () => onPushScreen(const WatchDiagnosticsScreen()),
+      ),
+    ];
+
+    final normalizedQuery = query.trim().toLowerCase();
+    final matches = entries
+        .where(
+          (e) =>
+              e.title.toLowerCase().contains(normalizedQuery) ||
+              e.keywords.toLowerCase().contains(normalizedQuery),
+        )
+        .toList(growable: false);
+
+    if (matches.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+        child: Center(
+          child: Text(
+            s.searchSettingsNoMatches,
+            style: const TextStyle(
+              color: IosColors.secondaryLabel,
+              fontSize: 16,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return IosListSection(
+      margin: const EdgeInsets.fromLTRB(
+        CompanionSpacing.pageInset,
+        8,
+        CompanionSpacing.pageInset,
+        12,
+      ),
+      children: [
+        for (final match in matches)
+          IosListTile(
+            icon: match.icon,
+            iconBackgroundColor: match.color,
+            title: match.title,
+            onTap: match.onTap,
+          ),
+      ],
+    );
+  }
+}
+
+class MyWatchSettingsSearchPill extends StatelessWidget {
+  final TextEditingController controller;
+  final String placeholder;
+  final ValueChanged<String> onChanged;
+
+  const MyWatchSettingsSearchPill({
+    super.key,
+    required this.controller,
+    required this.placeholder,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 44,
+      child: CupertinoSearchTextField(
+        controller: controller,
+        onChanged: onChanged,
+        placeholder: placeholder,
+        placeholderStyle: const TextStyle(
+          color: IosColors.secondaryLabel,
+          fontSize: 16,
+          letterSpacing: -0.32,
+        ),
+        style: const TextStyle(
+          color: IosColors.label,
+          fontSize: 16,
+          letterSpacing: -0.32,
+        ),
+        backgroundColor: IosColors.searchFieldBackground,
+        borderRadius: BorderRadius.circular(22),
+        prefixInsets: const EdgeInsetsDirectional.fromSTEB(14, 0, 6, 0),
+        suffixInsets: const EdgeInsetsDirectional.fromSTEB(0, 0, 12, 0),
+        itemColor: IosColors.secondaryLabel,
+        itemSize: 18,
+      ),
+    );
+  }
+}
+
+class MyWatchHeaderBatteryBadge extends StatelessWidget {
+  final int level;
+  final bool charging;
+  final VoidCallback onTap;
+
+  const MyWatchHeaderBatteryBadge({
+    super.key,
+    required this.level,
+    required this.charging,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = charging
+        ? IosColors.systemGreen
+        : level <= 20
+        ? IosColors.systemRed
+        : IosColors.systemGreen;
+    return LiquidGlassPillButton(
+      label: '$level%',
+      leadingIcon: charging
+          ? CupertinoIcons.bolt_fill
+          : CupertinoIcons.battery_75_percent,
+      textColor: tint,
+      padding: const EdgeInsets.symmetric(horizontal: 11),
+      onPressed: onTap,
+    );
+  }
+}
+
+class MyWatchUpdateCountBadge extends StatelessWidget {
+  const MyWatchUpdateCountBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(
+            color: IosColors.systemRed,
+            shape: BoxShape.circle,
+          ),
+          child: const Text(
+            '1',
+            style: TextStyle(
+              color: CupertinoColors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        const Icon(
+          CupertinoIcons.chevron_forward,
+          color: IosColors.systemGray2,
+          size: 14,
+        ),
+      ],
+    );
+  }
+}

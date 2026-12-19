@@ -13,6 +13,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.UUID;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Recoverable, pair-scoped inbound records. A journal receipt is not face application. */
 final class ClockFaceSyncJournal {
@@ -69,7 +70,7 @@ final class ClockFaceSyncJournal {
                 output.getFD().sync();
             }
             // Require atomic replacement; a weaker move must not receive an ACK.
-            Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE);
+            DurableFileIo.atomicMove(temporary, destination, false);
             syncDirectory();
             return new Receipt(false, changes, request.length);
         } finally { Files.deleteIfExists(temporary); }
@@ -87,9 +88,7 @@ final class ClockFaceSyncJournal {
     }
 
     private void syncDirectory() throws IOException {
-        try (FileChannel parent = FileChannel.open(directory, StandardOpenOption.READ)) {
-            parent.force(true);
-        }
+        DurableFileIo.syncDirectory(directory);
     }
 
     Path recordPath(String digest) {
@@ -103,7 +102,7 @@ final class ClockFaceSyncJournal {
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) return 0;
         int removed = 0;
         try (var files = Files.list(directory)) {
-            for (Path file : files.toList()) {
+            for (Path file : files.collect(Collectors.toList())) {
                 String name = file.getFileName().toString();
                 if (!name.matches("[0-9a-f]{64}\\.sydata")
                         || retained.contains(name.substring(0, 64))
@@ -125,8 +124,8 @@ final class ClockFaceSyncJournal {
                 output.write(bytes);
                 output.getFD().sync();
             }
-            Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            try (FileChannel channel = FileChannel.open(parent, StandardOpenOption.READ)) { channel.force(true); }
+            DurableFileIo.atomicMove(temporary, destination, true);
+            DurableFileIo.syncDirectory(parent);
         } finally { Files.deleteIfExists(temporary); }
     }
 

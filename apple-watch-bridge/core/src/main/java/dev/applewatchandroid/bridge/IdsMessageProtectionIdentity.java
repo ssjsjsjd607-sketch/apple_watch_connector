@@ -79,6 +79,21 @@ final class IdsMessageProtectionIdentity implements AutoCloseable {
         } finally { wipeValues(values); }
     }
 
+    byte[] publicClassA() {
+        requireOpen();
+        return encodePublic(signing[0].getPublic(), encryption[0].getPublic());
+    }
+
+    byte[] publicClassC() {
+        requireOpen();
+        return encodePublic(signing[1].getPublic(), encryption[1].getPublic());
+    }
+
+    byte[] publicClassD() {
+        requireOpen();
+        return encodePublic(signing[2].getPublic(), encryption[2].getPublic());
+    }
+
     static Map<String, byte[]> parsePublicBundle(byte[] bytes) {
         Map<?, ?> root = record(bytes);
         Map<String, byte[]> keys = new LinkedHashMap<>();
@@ -231,6 +246,113 @@ final class IdsMessageProtectionIdentity implements AutoCloseable {
             return IdsAOverC.encrypt(plaintext,signing[0].getPrivate(),recipient,localHash,peerHash,random);
         } finally { Arrays.fill(der,(byte)0); if(local!=null) Arrays.fill(local,(byte)0);
             if(localHash!=null) Arrays.fill(localHash,(byte)0); if(peerHash!=null) Arrays.fill(peerHash,(byte)0); }
+    }
+
+    /** Encrypts and signs a Class-D {@code IDSUTunControlChannel} payload with SecMP v2. */
+    byte[] encryptClassD(byte[] plaintext, byte[] peerPublicIdentity, SecureRandom random) throws Exception {
+        requireOpen();
+        validatePublic(peerPublicIdentity);
+        ASN1Sequence sequence = ASN1Sequence.getInstance(ASN1Primitive.fromByteArray(peerPublicIdentity));
+        byte[] rsaDer = unwrap(sequence, 1, 2);
+        byte[] local = null;
+        byte[] localHash = null;
+        byte[] peerHash = null;
+        try {
+            var rsa = org.bouncycastle.asn1.pkcs.RSAPublicKey.getInstance(rsaDer);
+            PublicKey recipient = KeyFactory.getInstance("RSA", PROVIDER).generatePublic(
+                    new RSAPublicKeySpec(rsa.getModulus(), rsa.getPublicExponent()));
+            local = encodePublic(signing[2].getPublic(), encryption[2].getPublic());
+            localHash = canonicalPublicHash(local);
+            peerHash = canonicalPublicHash(peerPublicIdentity);
+            return IdsSecMpV2Codec.encrypt(
+                    plaintext, signing[2].getPrivate(), recipient, localHash, peerHash, random);
+        } finally {
+            Arrays.fill(rsaDer, (byte) 0);
+            if (local != null) Arrays.fill(local, (byte) 0);
+            if (localHash != null) Arrays.fill(localHash, (byte) 0);
+            if (peerHash != null) Arrays.fill(peerHash, (byte) 0);
+        }
+    }
+
+    /** Decrypts and verifies a Class-D {@code IDSUTunControlChannel} SecMP v2 capsule. */
+    byte[] decryptClassD(byte[] encrypted, byte[] peerPublicIdentity) throws Exception {
+        requireOpen();
+        validatePublic(peerPublicIdentity);
+        ASN1Sequence sequence = ASN1Sequence.getInstance(ASN1Primitive.fromByteArray(peerPublicIdentity));
+        byte[] point = unwrap(sequence, 0, 1);
+        byte[] local = null;
+        byte[] localHash = null;
+        byte[] peerHash = null;
+        try {
+            var curve = ECNamedCurveTable.getByName("secp256r1");
+            var q = curve.getCurve().decodePoint(point).normalize();
+            PublicKey senderSigningKey = KeyFactory.getInstance("EC", PROVIDER).generatePublic(
+                    new org.bouncycastle.jce.spec.ECPublicKeySpec(
+                            q,
+                            new org.bouncycastle.jce.spec.ECParameterSpec(
+                                    curve.getCurve(), curve.getG(), curve.getN(), curve.getH(), curve.getSeed())));
+            local = encodePublic(signing[2].getPublic(), encryption[2].getPublic());
+            localHash = canonicalPublicHash(local);
+            peerHash = canonicalPublicHash(peerPublicIdentity);
+            return IdsSecMpV2Codec.decrypt(
+                    encrypted, senderSigningKey, encryption[2].getPrivate(), peerHash, localHash);
+        } finally {
+            Arrays.fill(point, (byte) 0);
+            if (local != null) Arrays.fill(local, (byte) 0);
+            if (localHash != null) Arrays.fill(localHash, (byte) 0);
+            if (peerHash != null) Arrays.fill(peerHash, (byte) 0);
+        }
+    }
+
+    /** Diagnostic-only Class-D decrypt when peer public key was absent in a pre-fix pair. */
+    byte[] decryptClassDWithoutPeerKey(byte[] encrypted) throws Exception {
+        requireOpen();
+        return IdsSecMpV2Codec.decryptWithoutSignerVerification(encrypted, encryption[2].getPrivate());
+    }
+
+    /**
+     * Maps Apple's {@code IDSDataProtectionClass} wire enum ({@code 0=C, 1=A, 2=D}) to this
+     * identity's internal {@link #CLASSES} index ({@code 0=A, 1=C, 2=D}).
+     */
+    private static int internalIndexForWireClass(int wireProtectionClass) {
+        return switch (wireProtectionClass) {
+            case IdsControlChannelCrypto.PROTECTION_CLASS_C -> 1;
+            case IdsControlChannelCrypto.PROTECTION_CLASS_A -> 0;
+            case IdsControlChannelCrypto.PROTECTION_CLASS_D -> 2;
+            default -> throw new IllegalArgumentException("Unsupported IDS data protection class: " + wireProtectionClass);
+        };
+    }
+
+    /**
+     * Returns the 65-byte uncompressed P-256 public signing point ({@code 0x04 || X || Y}) for
+     * {@code wireProtectionClass} ({@code 0=C, 1=A, 2=D}).
+     */
+    byte[] copyOtrSigningPoint65(int wireProtectionClass) {
+        requireOpen();
+        int idx = internalIndexForWireClass(wireProtectionClass);
+        ECPublicKey ec = (ECPublicKey) signing[idx].getPublic();
+        byte[] point = new byte[65];
+        point[0] = 4;
+        putCoordinate(point, 1, ec.getW().getAffineX());
+        putCoordinate(point, 33, ec.getW().getAffineY());
+        return point;
+    }
+
+    /**
+     * Signs a 32-byte SecOTR AKE authentication digest ({@code mb}) with {@code SHA1withECDSA}
+     * (matching Apple {@code SecOTRFullIdentity.c}: {@code CSSMOID_ECDSA_WithSHA1}) for
+     * {@code wireProtectionClass} ({@code 0=C, 1=A, 2=D}).
+     */
+    byte[] signOtrAkeHash(int wireProtectionClass, byte[] mbHash32, SecureRandom random) throws Exception {
+        requireOpen();
+        if (mbHash32 == null || mbHash32.length != 32) {
+            throw new IllegalArgumentException("SecOTR AKE hash must be 32 bytes");
+        }
+        int idx = internalIndexForWireClass(wireProtectionClass);
+        java.security.Signature sig = java.security.Signature.getInstance("SHA1withECDSA", PROVIDER);
+        sig.initSign(signing[idx].getPrivate(), random == null ? new SecureRandom() : random);
+        sig.update(mbHash32);
+        return sig.sign();
     }
 
     byte[] seal(SecretKey key) throws Exception {

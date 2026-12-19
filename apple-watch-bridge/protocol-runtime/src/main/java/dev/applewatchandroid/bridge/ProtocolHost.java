@@ -1,30 +1,47 @@
 package dev.applewatchandroid.bridge;
 
 
-import java.io.BufferedReader;
+import dev.applewatchandroid.bridge.spi.StrategyPolicy;
+
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Shared protocol coordinator; no platform controller or OS services. */
 class ProtocolHost {
+    static final AtomicReference<NativeNearbyGattProbeWire.Request>
+            PENDING_NATIVE_NEARBY_PROBE = new AtomicReference<>();
+    static final AtomicReference<NativeNearbyGattProbeWire.Continuation>
+            PENDING_NATIVE_NEARBY_CONTINUATION = new AtomicReference<>();
     static final AtomicBoolean COMPANION_DISCOVERY = new AtomicBoolean();
+    /** Opt-in toggle for experimental legacy watchOS 1-9 pairing (Strategies 1-3). Off by default. */
+    static final AtomicBoolean EXPERIMENTAL_LEGACY_PAIRING = new AtomicBoolean(false);
+    /** Active ordered strategy policy for discovery and pairing. Defaults to Strategy 4 only. */
+    static final AtomicReference<StrategyPolicy> ACTIVE_STRATEGY_POLICY =
+            new AtomicReference<>(StrategyPolicy.PRODUCTION_DEFAULT);
+
+    static StrategyPolicy effectiveStrategyPolicy() {
+        StrategyPolicy policy = ACTIVE_STRATEGY_POLICY.get();
+        if (policy == null) {
+            policy = StrategyPolicy.PRODUCTION_DEFAULT;
+        }
+        if (EXPERIMENTAL_LEGACY_PAIRING.get() && !policy.includesExperimental()) {
+            return StrategyPolicy.ALL_WITH_EXPERIMENTAL;
+        }
+        return policy;
+    }
+
+    static void setStrategyPolicy(StrategyPolicy policy) {
+        StrategyPolicy next = policy == null ? StrategyPolicy.PRODUCTION_DEFAULT : policy;
+        ACTIVE_STRATEGY_POLICY.set(next);
+        EXPERIMENTAL_LEGACY_PAIRING.set(next.includesExperimental());
+    }
     static final BlockingQueue<String> COMPANION_WATCH_SELECTIONS = new LinkedBlockingQueue<>(1);
     /**
      * SEED_STALE_FLOW commands queued by the command reader and drained on
@@ -65,7 +82,7 @@ class ProtocolHost {
     static final long COMMAND_TIMEOUT_MS = 5_000;
     static final long SCAN_TIMEOUT_MS = 60_000;
     static final long CONNECT_TIMEOUT_MS = 10_000;
-    static final long BT_CL_TIMEOUT_MS = 5_000;
+    static final long BT_CL_TIMEOUT_MS = 8_000;
     /** Window the Watch gets to answer the activation permit with ProxyActivation. */
     static final long ACTIVATION_REQUEST_GRACE_MS = 20_000;
     /** Window for collecting competing Apple proximity beacons before locking one. */
@@ -78,8 +95,12 @@ class ProtocolHost {
     static final long PIN_INPUT_TIMEOUT_MS = 600_000;
     static final long PAIRING_IKE_TIMEOUT_MS = 25_000;
     static final long PAIRING_IKE_ACK_TIMEOUT_MS = 5_000;
-    static final long SMP_RESPONSE_TIMEOUT_MS = 10_000;
+    static final long SMP_RESPONSE_TIMEOUT_MS = 20_000;
     static final long SMP_ENCRYPTION_TIMEOUT_MS = 10_000;
+    static final long LEGACY_GATT_TIMEOUT_MS = 10_000;
+    static final long LEGACY_POST_SMP_DIAGNOSTIC_WINDOW_MS = 5_000;
+    /** Bring-up window for modular watchOS 1–5 UTun TCP 1024 control handshake before holding live. */
+    static final long LEGACY_UTUN_BRINGUP_WINDOW_MS = 25_000;
     static final long MODERN_REGISTRATION_TIMEOUT_MS =
             40_000;
     static final long IDS_BOOTSTRAP_TIMEOUT_MS =
@@ -158,7 +179,55 @@ class ProtocolHost {
             String topic;
             int type;
             String command = request.command();
-            if (command.equals("REQUEST_REGISTRY")) {
+            if (WatchUnlockSession.WAKE_COMMAND.equals(command)) {
+                long now=BridgeClock.elapsedRealtime();
+                if(request.deadlineMs()-now>WatchUnlockSession.WAKE_TIMEOUT_MS)
+                    publishCommandStatus(new BridgeCommandCodec.Status(request.id(),request.epoch(),BridgeCommandCodec.Stage.REJECTED));
+                else if(OPERATIONAL_REQUESTS.accept(request,now,()->true))RootPhoneDisplayWake.submit(request);
+                return;
+            }
+            if (command.startsWith(AndroidAlarmCodec.COMMAND)) {
+                if (OPERATIONAL_REQUESTS.accept(request, BridgeClock.elapsedRealtime(), () -> true)) RootAndroidAlarmControl.submit(request);
+                return;
+            } else if (command.startsWith(AndroidTimerControlCodec.COMMAND)) {
+                if (OPERATIONAL_REQUESTS.accept(request, BridgeClock.elapsedRealtime(), () -> true)) RootAndroidTimerControl.submit(request);
+                return;
+            } else if (WorldClockSourceIpc.COMMAND.equals(command)) {
+                if (OPERATIONAL_REQUESTS.accept(request, BridgeClock.elapsedRealtime(), () -> true)) {
+                    try { RootWorldClockSource.publish(request); }
+                    finally { OPERATIONAL_REQUESTS.clockLocalConsumed(request); }
+                }
+                return;
+            }
+            if (command.startsWith(NativeAutoUnlockWire.SEALED_PREFLIGHT)) {
+                topic = NativeAutoUnlockEnvelope.TOPIC;
+                type = NativeAutoUnlockEnvelope.PROTOBUF_TYPE;
+                payload = NativeAutoUnlockWire.sealedPayload(command);
+            } else if (command.startsWith(NativeAutoUnlockWire.KEY_REPLY)) {
+                topic = NativeAutoUnlockWire.KEY_TOPIC;
+                type = NativeAutoUnlockWire.KEY_RESPONSE;
+                payload = NativeAutoUnlockWire.keyReply(command);
+            } else if (command.startsWith(NativeAutoUnlockWire.PAIRING_STEP)) {
+                topic = NativeAutoUnlockWire.KEY_TOPIC;
+                type = 103;
+                payload = NativeAutoUnlockWire.pairingStep(command);
+            } else if (command.equals(NativePairedUnlockStatus.COMMAND)) {
+                topic = NativePairedUnlockStatus.TOPIC;
+                type = NativePairedUnlockStatus.REQUEST;
+                payload = NativePairedUnlockStatus.request();
+            } else if (command.startsWith(NativeAlarmIntentCodec.COMMAND)) {
+                topic = NativeAlarmIntentCodec.TOPIC;
+                type = NativeTimerIntentCodec.REQUEST_TYPE;
+                payload = NativeAlarmIntentCodec.commandPayload(request.id(), command);
+            } else if (command.startsWith(NativeTimerIntentCodec.COMMAND)) {
+                topic = NativeTimerIntentCodec.TOPIC;
+                type = NativeTimerIntentCodec.REQUEST_TYPE;
+                payload = NativeTimerIntentCodec.commandPayload(request.id(), command);
+            } else if (command.startsWith(NativeWorldClockCodec.COMMAND)) {
+                topic = IdsApplicationRoute.PREFERENCE_SYNC_SERVICE;
+                type = 0;
+                payload = NativeWorldClockCodec.commandPayload(command, System.currentTimeMillis());
+            } else if (command.equals("REQUEST_REGISTRY")) {
                 topic = NanoRegistryPropertyCodec.CLASS_C_SERVICE;
                 type = NanoRegistryPropertyCodec.TYPE_PROPERTY_REQUEST;
                 payload = NanoRegistryPropertyCodec.encode(new NanoRegistryPropertyCodec.PropertyRequest());
@@ -178,6 +247,10 @@ class ProtocolHost {
                 topic = SysdiagnoseArchiveInventory.TOPIC;
                 type = SysdiagnoseCollection.START;
                 payload = request.id().toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            } else if (SoftwareUpdateSession.allows(command)) {
+                topic = SoftwareUpdateCodec.TOPIC;
+                type = 0;
+                payload = command.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
             } else if (command.equals("REQUEST_FACE_COLLECTION")) {
                 topic = IdsApplicationRoute.CLOCKFACE_SYNC_SERVICE;
                 type = ClockFaceSyncHeaderCodec.FULL_REQUEST;
@@ -208,17 +281,96 @@ class ProtocolHost {
                 payload = WatchSettingsCodec.encode(WatchSettingsCodec.parseCommand(command), System.currentTimeMillis());
             } else if (command.startsWith("SET_ACTIVE_FACE:")) {
                 throw new IllegalArgumentException("Native face collection command is not implemented");
+            } else if (command.startsWith(NowPlayingCodec.SNAPSHOT) || command.startsWith(NowPlayingCodec.RESULT)) {
+                topic = NowPlayingCodec.TOPIC;
+                type = 0;
+                payload = NowPlayingCodec.commandPayload(command, command.startsWith(NowPlayingCodec.SNAPSHOT)
+                        ? NowPlayingCodec.SNAPSHOT : NowPlayingCodec.RESULT);
+            } else if (WeatherCompanionCatalog.COMMAND.equals(command) || WeatherCompanionCatalog.DISABLE.equals(command)) {
+                topic = AppSyncConduitCodec.TOPIC;
+                type = 0;
+                payload = new byte[0];
+            } else if (command.startsWith(NativeAddressBookSyncCodec.COMMAND)) {
+                topic = NativeAddressBookSyncCodec.TOPIC;
+                type = 0;
+                payload = NativeAddressBookSyncCodec.commandPayload(command);
+            } else if (command.startsWith(NativeCallHistorySyncCodec.COMMAND)) {
+                topic = NativeCallHistorySyncCodec.TOPIC;
+                type = 0;
+                payload = NativeCallHistorySyncCodec.commandPayload(command);
+            } else if (command.startsWith(NativeSmsRelayCodec.COMMAND)) {
+                topic = NativeSmsRelayCodec.TOPIC;
+                type = -1;
+                payload = NativeSmsRelayCodec.commandPayload(command);
+            } else if (command.startsWith(NativeSmsOutgoingCodec.RESULT)) {
+                topic = NativeSmsRelayCodec.TOPIC;
+                type = -1;
+                payload = NativeSmsOutgoingCodec.resultPayload(command);
+            } else if (command.startsWith(CallRelayCodec.SNAPSHOT)) {
+                topic = CallRelayCodec.TOPIC;
+                type = 0;
+                payload = CallRelayCodec.commandPayload(command);
             } else if (command.startsWith("REMOVE_BULLETIN:")) {
                 topic = IdsApplicationRoute.BULLETIN_DISTRIBUTOR_SERVICE;
                 type = BulletinDistributorCodec.TYPE_REMOVE_BULLETIN;
-                payload = BridgeBase64.decode(command.substring("REMOVE_BULLETIN:".length()), BridgeBase64.NO_WRAP);
+                String encoded = command.substring("REMOVE_BULLETIN:".length());
+                if (encoded.isEmpty() || encoded.length() > 8_192) {
+                    throw new IllegalArgumentException("Invalid bulletin removal command size");
+                }
+                payload = BridgeBase64.decode(encoded, BridgeBase64.NO_WRAP);
                 BulletinDistributorCodec.RemoveBulletinRequest.decodeExact(payload);
-            } else {
+            } else if (command.startsWith("SEND_SECTION_INFO:")) {
+                topic = IdsApplicationRoute.BULLETIN_SETTINGS_SERVICE;
+                type = BulletinDistributorCodec.TYPE_SET_SECTION_INFO;
+                String encoded = command.substring("SEND_SECTION_INFO:".length());
+                if (encoded.isEmpty()
+                        || encoded.length() > ((BulletinDistributorCodec.SetSectionInfoRequest.MAX_BYTES + 2) / 3) * 4) {
+                    throw new IllegalArgumentException("Invalid section info command size");
+                }
+                payload = BridgeBase64.decode(encoded, BridgeBase64.NO_WRAP);
+                BulletinDistributorCodec.SetSectionInfoRequest.decodeExact(payload);
+            } else if (command.startsWith(BulletinDistributorCodec.SETTINGS_COMMAND_PREFIX)) {
+                try (var parsed = BulletinDistributorCodec.parseSettingsCommand(command)) {
+                    topic = IdsApplicationRoute.BULLETIN_SETTINGS_SERVICE;
+                    type = parsed.protobufType();
+                    payload = parsed.payload();
+                }
+            } else if (command.startsWith(BulletinDistributorCodec.TEST_BULLETIN_COMMAND_PREFIX)) {
+                var parsed = BulletinDistributorCodec.parseTestBulletinCommand(command);
                 topic = IdsApplicationRoute.BULLETIN_DISTRIBUTOR_SERVICE;
                 type = BulletinDistributorCodec.TYPE_ADD_BULLETIN;
-                payload = BridgeBase64.decode(command.substring("SEND_BULLETIN:".length()), BridgeBase64.NO_WRAP);
+                payload = BridgeIpcDispatcher.getInstance().createBulletinPayload(
+                        parsed.title(),
+                        parsed.body(),
+                        parsed.sectionId(),
+                        parsed.sectionDisplayName(),
+                        true);
+            } else if (command.startsWith("SEND_BULLETIN:")) {
+                topic = IdsApplicationRoute.BULLETIN_DISTRIBUTOR_SERVICE;
+                type = BulletinDistributorCodec.TYPE_ADD_BULLETIN;
+                String encoded = command.substring("SEND_BULLETIN:".length());
+                if (encoded.isEmpty() || encoded.length() > 180_000) {
+                    throw new IllegalArgumentException("Invalid bulletin command size");
+                }
+                payload = BridgeBase64.decode(encoded, BridgeBase64.NO_WRAP);
+                if (payload.length == 0 || payload.length > 135_000) {
+                    throw new IllegalArgumentException("Invalid bulletin payload size");
+                }
+                BulletinDistributorCodec.BulletinRequest decoded =
+                        BulletinDistributorCodec.BulletinRequest.decode(payload);
+                if (decoded.bulletin == null) {
+                    throw new IllegalArgumentException("Missing bulletin payload");
+                }
+            } else {
+                throw new IllegalArgumentException("Unsupported operational command");
             }
             message = new OutboundAppMessage(topic, type, payload, command.equals("REQUEST_FACE_COLLECTION")
+                    || command.startsWith(CallRelayCodec.SNAPSHOT)
+                    || command.startsWith(NativeSmsOutgoingCodec.RESULT)
+                    || command.startsWith(NativeSmsRelayCodec.COMMAND)
+                    || command.startsWith(NativeCallHistorySyncCodec.COMMAND)
+                    || command.startsWith(NativeAddressBookSyncCodec.COMMAND)
+                    || SoftwareUpdateSession.allows(command)
                     || command.equals(WifiNetworkSyncCodec.COMMAND) || ClockFaceDeltaCommand.matches(command), request);
             OutboundAppMessage outgoing = message;
             boolean accepted = OPERATIONAL_REQUESTS.accept(request, BridgeClock.elapsedRealtime(),
@@ -231,6 +383,15 @@ class ProtocolHost {
     }
 
     static boolean offerOutbound(BlockingQueue<OutboundAppMessage> queue, OutboundAppMessage message) {
+        if (message.request!=null && message.request.command().startsWith(NowPlayingCodec.SNAPSHOT)) {
+            for (OutboundAppMessage old:queue) {
+                if (old.request!=null && old.request.epoch().equals(message.request.epoch())
+                        && old.request.command().startsWith(NowPlayingCodec.SNAPSHOT) && queue.remove(old)) {
+                    OPERATIONAL_REQUESTS.mediaSuperseded(old.request);
+                    Arrays.fill(old.payload,(byte)0);
+                }
+            }
+        }
         if (queue.offer(message)) return true;
         if (message.payload != null) Arrays.fill(message.payload, (byte) 0);
         log("COMMAND INPUT REJECTED: bounded outbound queue is full; values logged=false.");
@@ -241,6 +402,8 @@ class ProtocolHost {
     private static volatile long lastLogTimeMs = HOST_START_TIME_MS;
 
     static void log(String message) {
+        // Release default drops per-packet traffic here, before it is formatted onto the helper pipe.
+        if (!DiagnosticLogPolicy.shouldLog(message)) return;
         long now = BridgeClock.elapsedRealtime();
         long totalElapsed = now - HOST_START_TIME_MS;
         long delta = now - lastLogTimeMs;
@@ -288,7 +451,7 @@ class ProtocolHost {
     static final AtomicBoolean PENDING_IDS_KEY_PROBE = new AtomicBoolean();
     static final AtomicBoolean PENDING_IDS_CONTROL_OPEN = new AtomicBoolean();
     static final java.util.concurrent.atomic.AtomicReference<NativeApplicationServiceDiscovery>
-            PENDING_NATIVE_SNAPSHOT_DISCOVERY = new java.util.concurrent.atomic.AtomicReference<>();
+            PENDING_NATIVE_SNAPSHOT_DISCOVERY = new AtomicReference<>();
 
     static void requestPublishPairedSync() {
         PENDING_PUBLISH_PAIRED_SYNC.set(true);
@@ -354,6 +517,29 @@ class ProtocolHost {
 
     static void requestRetryActivation() {
         PENDING_RETRY_ACTIVATION.set(true);
+    }
+
+    /** Resets all process-wide session flags and queues between sessions or tests. */
+    static void resetSessionControls() {
+        COMPANION_DISCOVERY.set(false);
+        EXPERIMENTAL_LEGACY_PAIRING.set(false);
+        ACTIVE_STRATEGY_POLICY.set(StrategyPolicy.PRODUCTION_DEFAULT);
+        COMPANION_WATCH_SELECTIONS.clear();
+        PENDING_STALE_FLOW_SEEDS.clear();
+        OPERATIONAL_REQUESTS.disconnect();
+        FIND_MY_PHONE_RESULTS.clear();
+        PENDING_FORCE_ACTIVATION_CONFIRMED.set(false);
+        PENDING_PUBLISH_PAIRED_SYNC.set(false);
+        PENDING_CLOSE_IKE_SESSION.set(false);
+        PENDING_IDS_KEY_PROBE.set(false);
+        PENDING_IDS_CONTROL_OPEN.set(false);
+        PENDING_NATIVE_SNAPSHOT_DISCOVERY.set(null);
+        PENDING_SYNC_PROGRESS.clear();
+        PENDING_REDRIVE_ACTIVATION.set(false);
+        PENDING_FORCE_SETUP_OBSERVED.set(false);
+        PENDING_RETRY_ACTIVATION.set(false);
+        healthCommandHandler = null;
+        controlChannelCrypto = null;
     }
 
     /**
@@ -444,6 +630,79 @@ class ProtocolHost {
                     values.get(index)));
         }
         return output.append(']').toString();
+    }
+
+    /** Dispatches stdin health commands from {@link HalCommandReader} to the desktop health controller. */
+    interface HealthCommandHandler {
+        void pullHealth();
+        void backfillHealthHistory();
+        void startLiveHeartRate();
+        void stopLiveHeartRate();
+        void triggerHeartRateMeasurement();
+    }
+
+    private static volatile HealthCommandHandler healthCommandHandler;
+    private static volatile IdsControlChannelCrypto controlChannelCrypto;
+
+    static void setHealthCommandHandler(HealthCommandHandler handler) {
+        healthCommandHandler = handler;
+    }
+
+    static void setHealthPullHandler(Runnable handler) {
+        if (handler == null) {
+            healthCommandHandler = null;
+            return;
+        }
+        healthCommandHandler = new HealthCommandHandler() {
+            @Override public void pullHealth() { handler.run(); }
+            @Override public void backfillHealthHistory() { }
+            @Override public void startLiveHeartRate() { }
+            @Override public void stopLiveHeartRate() { }
+            @Override public void triggerHeartRateMeasurement() { }
+        };
+    }
+
+    static void triggerHealthPull() {
+        HealthCommandHandler handler = healthCommandHandler;
+        if (handler != null) {
+            handler.pullHealth();
+        }
+    }
+
+    static void triggerHealthHistoryBackfill() {
+        HealthCommandHandler handler = healthCommandHandler;
+        if (handler != null) {
+            handler.backfillHealthHistory();
+        }
+    }
+
+    static void triggerStartLiveHeartRate() {
+        HealthCommandHandler handler = healthCommandHandler;
+        if (handler != null) {
+            handler.startLiveHeartRate();
+        }
+    }
+
+    static void triggerStopLiveHeartRate() {
+        HealthCommandHandler handler = healthCommandHandler;
+        if (handler != null) {
+            handler.stopLiveHeartRate();
+        }
+    }
+
+    static void triggerHeartRateMeasurement() {
+        HealthCommandHandler handler = healthCommandHandler;
+        if (handler != null) {
+            handler.triggerHeartRateMeasurement();
+        }
+    }
+
+    static void setControlChannelCrypto(IdsControlChannelCrypto crypto) {
+        controlChannelCrypto = crypto;
+    }
+
+    static IdsControlChannelCrypto controlChannelCrypto() {
+        return controlChannelCrypto;
     }
 
 }

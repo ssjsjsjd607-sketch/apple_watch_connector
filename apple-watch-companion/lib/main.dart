@@ -9,14 +9,24 @@ export 'app/companion_app.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // System bars belong to the Android shell; macOS uses its native window.
+  // Bound Flutter's decoded image cache so fast scrolling across 230 watch
+  // face previews never bloats GPU texture memory on OLED Android devices.
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 240
+    ..maximumSizeBytes = 48 << 20;
+
+  // System bars belong to the Android shell; enable true edge-to-edge on Pixel
+  // so floating iOS 26.2 Liquid Glass tab chrome floats directly above gestures.
   if (defaultTargetPlatform == TargetPlatform.android) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.light,
-        systemNavigationBarColor: Color(0xFF121212),
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
         systemNavigationBarIconBrightness: Brightness.light,
+        systemNavigationBarContrastEnforced: false,
       ),
     );
   }

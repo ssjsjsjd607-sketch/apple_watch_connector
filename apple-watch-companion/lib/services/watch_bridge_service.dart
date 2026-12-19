@@ -5,17 +5,21 @@ import '../models/watch_connection_state.dart';
 import 'bridge_transport.dart';
 import 'bridge_commands.dart';
 import 'bridge_observation.dart';
+import 'bridge_observation_cache.dart';
 import '../models/native_monogram_preferences.dart';
 import '../models/native_monogram_mirror.dart';
 import 'companion_platform.dart';
 import '../models/health_metrics.dart';
 import '../models/phone_find_state.dart';
+import '../models/notification_relay_state.dart';
+import '../models/software_update_state.dart';
+import '../models/sleep_summary.dart';
+import '../models/health_dashboard.dart';
 import '../models/native_watch_settings.dart';
 import '../models/native_pigment_preferences.dart';
 import '../models/native_pigment_mirror.dart';
 import '../models/native_face_collection.dart';
 import 'native_face_observation_cache.dart';
-import '../models/watch_features.dart';
 
 /// Shared UI client; Android Binder and desktop Rust implement its transport.
 class WatchBridgeService with BridgeCommands {
@@ -30,12 +34,29 @@ class WatchBridgeService with BridgeCommands {
       _observationsController.stream;
   final StreamController<HealthMetrics> _healthStreamController =
       StreamController<HealthMetrics>.broadcast();
-  final StreamController<Map<String, dynamic>> _notificationActionController =
+  final StreamController<Map<String, dynamic>> _operationStatusController =
       StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<PhoneFindState> _phoneFindController =
       StreamController<PhoneFindState>.broadcast();
   PhoneFindState _phoneFindState = const PhoneFindState();
   PhoneFindState get phoneFindState => _phoneFindState;
+  NotificationRelayState _notifications = const NotificationRelayState();
+  NotificationRelayState get notifications => _notifications;
+  SoftwareUpdateState _softwareUpdate = const SoftwareUpdateState();
+  @override
+  SoftwareUpdateState get softwareUpdate => _softwareUpdate;
+  SleepSummary? _sleepSummary;
+  SleepSummary? get sleepSummary => _sleepSummary;
+  HealthDashboard? _healthDashboard;
+  HealthDashboard? get healthDashboard => _healthDashboard;
+  LiveHeartRateState _liveHeartRate = const LiveHeartRateState();
+  LiveHeartRateState get liveHeartRate => _liveHeartRate;
+  HealthSharingState _healthSharing = unavailableHealthSharing;
+  HealthSharingState get healthSharing => _healthSharing;
+  WatchSysdiagnoseInventory _sysdiagnose = const WatchSysdiagnoseInventory();
+  WatchSysdiagnoseInventory get sysdiagnose => _sysdiagnose;
+  String? _rawHealthDashboardJson;
+  String? get rawHealthDashboardJson => _rawHealthDashboardJson;
   final StreamController<NativeWatchSettings> _nativeSettingsController =
       StreamController<NativeWatchSettings>.broadcast();
   NativeWatchSettings _nativeSettings = const NativeWatchSettings();
@@ -53,8 +74,22 @@ class WatchBridgeService with BridgeCommands {
       StreamController<NativeFaceCollection>.broadcast();
   NativeFaceCollection _faceCollection = const NativeFaceCollection();
   final _faceObservationCache = NativeFaceObservationCache();
+  final _healthObservationCache = HealthObservationCache();
+  final _softwareUpdateObservationCache = SoftwareUpdateObservationCache();
   @override
   NativeFaceCollection get faceCollection => _faceCollection;
+  @override
+  String? get sessionPairId => _connectionState.connected
+      ? (faceCollection.pair ??
+            softwareUpdate.pair ??
+            (_connectionState.pairId.isNotEmpty
+                ? _connectionState.pairId
+                : null))
+      : null;
+  @override
+  String? get sessionEpoch => _connectionState.connected
+      ? (faceCollection.epoch ?? softwareUpdate.epoch)
+      : null;
   Stream<NativeFaceCollection> get faceCollectionStream =>
       _faceCollectionController.stream;
   NativeWatchSettings get nativeSettings => _nativeSettings;
@@ -81,8 +116,8 @@ class WatchBridgeService with BridgeCommands {
 
   Stream<WatchDevice> get deviceStream => _deviceStreamController.stream;
   Stream<HealthMetrics> get healthStream => _healthStreamController.stream;
-  Stream<Map<String, dynamic>> get notificationActionStream =>
-      _notificationActionController.stream;
+  Stream<Map<String, dynamic>> get operationStatusStream =>
+      _operationStatusController.stream;
   Stream<PhoneFindState> get phoneFindStateStream =>
       _phoneFindController.stream;
   Stream<Map<String, dynamic>> get callRelayStream =>
@@ -112,11 +147,8 @@ class WatchBridgeService with BridgeCommands {
               _healthStreamController.add(
                 HealthMetrics.fromMap(Map<String, dynamic>.from(data)),
               );
-            } else if ((type == 'notificationAction' || type == 'operation') &&
-                data is Map) {
-              _notificationActionController.add(
-                Map<String, dynamic>.from(data),
-              );
+            } else if (type == 'operation' && data is Map) {
+              _operationStatusController.add(Map<String, dynamic>.from(data));
             } else if (type == 'callAction' && data is Map) {
               _callRelayController.add(Map<String, dynamic>.from(data));
             }
@@ -137,8 +169,16 @@ class WatchBridgeService with BridgeCommands {
   void _publishConnection(Map data) {
     _connectionState = WatchConnectionState.fromBridge(data);
     final faces = _faceObservationCache.decode(data);
-    final facesChanged = !identical(faces, _faceCollection);
-    final observation = BridgeObservation.decode(data, faces: faces);
+    final facesChanged = faces != _faceCollection;
+    final softwareUpdate = _softwareUpdateObservationCache.decode(data);
+    final healthDashboard = _healthObservationCache.decode(data);
+    final observation = BridgeObservation.decode(
+      data,
+      faces: faces,
+      softwareUpdate: softwareUpdate,
+      healthDashboard: healthDashboard,
+      healthDashboardResolved: true,
+    );
     final pigmentsChanged = !_pigmentPreferences.sameObservation(
       observation.pigments,
     );
@@ -148,6 +188,14 @@ class WatchBridgeService with BridgeCommands {
     _monogram = observation.monogram;
     _monogramMirror = observation.monogramMirror;
     _phoneFindState = observation.phoneFind;
+    _notifications = observation.notifications;
+    _softwareUpdate = observation.softwareUpdate;
+    _sleepSummary = observation.sleep;
+    _healthDashboard = observation.healthDashboard;
+    _liveHeartRate = observation.liveHeartRate;
+    _rawHealthDashboardJson = observation.rawHealthDashboardJson;
+    _healthSharing = observation.healthSharing;
+    _sysdiagnose = observation.sysdiagnose;
     if (pigmentsChanged) _pigmentPreferences = observation.pigments;
     _pigmentMirror = observation.pigmentMirror;
     _connectionController.add(_connectionState);
@@ -167,10 +215,7 @@ class WatchBridgeService with BridgeCommands {
     Map<String, dynamic>? args,
   ]) {
     if (_disposed) throw PlatformException(code: 'UNAVAILABLE');
-    final feature = WatchFeatures.featureForCommand(method);
-    if (feature != null &&
-        _connectionState.features.known &&
-        !_connectionState.features.supports(feature)) {
+    if (!_connectionState.features.supportsCommand(method, args)) {
       return Future.value({'status': 'UNSUPPORTED_OPERATION'});
     }
     return _transport.invoke(method, args);
@@ -188,7 +233,7 @@ class WatchBridgeService with BridgeCommands {
     _pigmentPreferencesController.close();
     _faceCollectionController.close();
     _healthStreamController.close();
-    _notificationActionController.close();
+    _operationStatusController.close();
     _phoneFindController.close();
     _callRelayController.close();
   }

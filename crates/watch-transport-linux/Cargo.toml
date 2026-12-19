@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 serde_json.workspace = true
+watch-core = { path = "../watch-core" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 rusb = { version = "0.9.4", features = ["vendored"] }
@@ -17,6 +18,10 @@ libc = "0.2.189"
 [[bin]]
 name = "watch-linux-hci"
 path = "src/bin/hci.rs"
+
+[[bin]]
+name = "watch-linux-daemon"
+path = "src/bin/daemon.rs"
 
 [[bin]]
 name = "watch-windows-hci"

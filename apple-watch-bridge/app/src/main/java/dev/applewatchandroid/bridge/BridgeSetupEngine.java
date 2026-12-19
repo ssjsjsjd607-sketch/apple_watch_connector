@@ -8,6 +8,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
 
+import dev.applewatchandroid.bridge.spi.DiscoveredWatch;
+import dev.applewatchandroid.bridge.spi.DiscoveryEventCodec;
+import dev.applewatchandroid.bridge.spi.PairingStrategyId;
+import dev.applewatchandroid.bridge.spi.StrategyPolicy;
+
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -26,7 +31,7 @@ final class BridgeSetupEngine implements AutoCloseable {
     private final Context context;
     private final Runnable onIdle;
     private final BridgeActivityJournal journal;
-    private static final String TARGET_ACK = "CPH2653";
+    private static final String TARGET_ACK = HalHostArguments.TARGET;
     private static final String ROOT_MAIN =
             "dev.applewatchandroid.bridge.RootBluetoothHalHost";
     private static final String ROOT_CARPLAY_MAIN =
@@ -134,15 +139,23 @@ final class BridgeSetupEngine implements AutoCloseable {
         }
         if (busy() || OperationalWatchService.hasOwner()) return false;
         switch (method) {
-            case "beginPairing" -> { if (encryptedPairingSessionFile.isFile()) return false; startRootHost(true); }
+            case "beginPairing" -> {
+                if (encryptedPairingSessionFile.isFile()) return false;
+                StrategyPolicy policy = parseStrategiesArg(args);
+                if (policy == null) return false;
+                startRootHost(true, null, null, policy);
+            }
             case "beginOpticalPairing", "replacePairOptically" -> {
+                StrategyPolicy policy = parseStrategiesArg(args);
+                if (policy == null) return false;
                 byte[] payload = args.getByteArray("opticalCode");
-                try (OpticalPairingCode ignored = OpticalPairingCode.parse(payload)) {
+                try {
+                    validateOpticalPayload(payload, policy.includesExperimental());
                     boolean replacement = "replacePairOptically".equals(method);
                     if (replacement != encryptedPairingSessionFile.isFile()) return false;
                     String previous = replacement ? args.getString("pairId") : null;
                     if (replacement && previous == null) return false;
-                    startRootHost(true, payload.clone(), previous);
+                    startRootHost(true, payload.clone(), previous, policy);
                 } catch (IllegalArgumentException invalid) { return false; }
                 finally { wipe(payload); args.remove("opticalCode"); }
             }
@@ -193,15 +206,78 @@ final class BridgeSetupEngine implements AutoCloseable {
         }
         publishSetup();
     }
+    private static StrategyPolicy parseStrategiesArg(android.os.Bundle args) {
+        if (args == null || !args.containsKey("strategies")) {
+            return StrategyPolicy.PRODUCTION_DEFAULT;
+        }
+        int[] raw = args.getIntArray("strategies");
+        if (raw == null || raw.length == 0 || raw.length > PairingStrategyId.values().length) {
+            return null;
+        }
+        java.util.List<PairingStrategyId> ids = new java.util.ArrayList<>(raw.length);
+        for (int wireId : raw) {
+            PairingStrategyId id = PairingStrategyId.fromWireId(wireId);
+            if (id == null || ids.contains(id)) {
+                return null;
+            }
+            ids.add(id);
+        }
+        return new StrategyPolicy(ids);
+    }
+
+    private static void validateOpticalPayload(byte[] payload, boolean allowLegacy) {
+        try (OpticalPairingCode ignored = OpticalPairingCode.parse(payload)) {
+            return;
+        } catch (IllegalArgumentException modernInvalid) {
+            if (!allowLegacy) {
+                throw modernInvalid;
+            }
+            try (LegacyWatchPairingCodec.LegacyOpticalCode ignored =
+                         LegacyWatchPairingCodec.LegacyOpticalCode.parse(payload)) {
+                return;
+            }
+        }
+    }
+
+    private synchronized void discoverV2(String marker) {
+        if (!"DISCOVERING".equals(setupState.getString("setupPhase"))) return;
+        try {
+            DiscoveredWatch watch = DiscoveryEventCodec.decodeV2(marker);
+            android.os.Bundle row = new android.os.Bundle();
+            row.putString("token", watch.token());
+            row.putString("productType", watch.productType() != null ? watch.productType() : watch.displayName());
+            row.putString("displayName", watch.displayName());
+            row.putString("watchOs", watch.watchOs() != null ? watch.watchOs() : watch.strategy().watchOsRange());
+            row.putInt("rssi", watch.rssi());
+            row.putInt("strategy", watch.strategy().wireId());
+            row.putBoolean("experimental", watch.experimental());
+            row.putBoolean("hasV2Metadata", true);
+            java.util.ArrayList<android.os.Bundle> rows = setupState.getParcelableArrayList("discoveredWatches");
+            if (rows == null) rows = new java.util.ArrayList<>();
+            rows.removeIf(old -> watch.token().equals(old.getString("token")));
+            if (rows.size() >= 8) rows.remove(0);
+            rows.add(row);
+            setupState.putParcelableArrayList("discoveredWatches", rows);
+            publishSetup();
+        } catch (IllegalArgumentException invalid) { /* Not a valid V2 observation. */ }
+    }
+
     private synchronized void discover(String line) {
         String[] parts = line.split(":");
         if (parts.length != 5 || !"DISCOVERING".equals(setupState.getString("setupPhase"))) return;
         try {
             if (!java.util.UUID.fromString(parts[1]).toString().equals(parts[1]) || !parts[2].matches("Watch[0-9]+,[0-9]+")) return;
+            java.util.ArrayList<android.os.Bundle> rows = setupState.getParcelableArrayList("discoveredWatches");
+            if (rows != null && rows.stream().anyMatch(old ->
+                    parts[1].equals(old.getString("token")) && old.getBoolean("hasV2Metadata", false))) {
+                return;
+            }
             android.os.Bundle row = new android.os.Bundle();
             row.putString("token", parts[1]); row.putString("productType", parts[2]);
+            row.putString("displayName", parts[2]);
             row.putString("watchOs", parts[3]); row.putInt("rssi", Integer.parseInt(parts[4]));
-            java.util.ArrayList<android.os.Bundle> rows = setupState.getParcelableArrayList("discoveredWatches");
+            row.putInt("strategy", PairingStrategyId.NETWORK_RELAY_S4.wireId());
+            row.putBoolean("experimental", false);
             if (rows == null) rows = new java.util.ArrayList<>();
             rows.removeIf(old -> parts[1].equals(old.getString("token")));
             if (rows.size() >= 8) rows.remove(0);
@@ -302,10 +378,17 @@ final class BridgeSetupEngine implements AutoCloseable {
     }
 
     private void startRootHost(boolean freshPairing) {
-        startRootHost(freshPairing, null, null);
+        startRootHost(freshPairing, null, null, StrategyPolicy.PRODUCTION_DEFAULT);
     }
 
     private void startRootHost(boolean freshPairing, byte[] opticalCode, String replacedPair) {
+        startRootHost(freshPairing, opticalCode, replacedPair, StrategyPolicy.PRODUCTION_DEFAULT);
+    }
+
+    private void startRootHost(boolean freshPairing, byte[] opticalCode, String replacedPair, StrategyPolicy strategyPolicy) {
+        final StrategyPolicy effectiveStrategies = strategyPolicy == null
+                ? StrategyPolicy.PRODUCTION_DEFAULT
+                : strategyPolicy;
         if (busy() || OperationalWatchService.hasOwner()) {
             wipe(opticalCode);
             appendLog(getString(R.string.root_hal_host_is_already_running));
@@ -342,6 +425,7 @@ final class BridgeSetupEngine implements AutoCloseable {
                     + getString(R.string.the_saved_session_is_not_sent_to_the_helper)
                     + getString(R.string.its_encrypted_file_is_retained_until_a_new_pair));
         }
+        appendLog(getString(R.string.requires_usb_bluetooth_adapter));
         appendLog(getString(R.string.requires_magisk_root_and_the_installed_bridge_module));
         appendLog(getString(R.string.fail_closed_direct_mode_requires_bluetooth_off)
                 + getString(R.string.with_bluetooth_on_only_a_signed_catplay)
@@ -352,6 +436,7 @@ final class BridgeSetupEngine implements AutoCloseable {
             byte[] localIdentityRecord = null;
             byte[] idsPublicBundle = null;
             CarPlayBluetoothHandoffClient handoffClient = null;
+            android.os.ParcelFileDescriptor sharedHciFd = null;
             boolean handoffMayBePrepared = false;
             boolean handoffPrepared = false;
             boolean handoffResumed = false;
@@ -371,88 +456,123 @@ final class BridgeSetupEngine implements AutoCloseable {
                 idsPublicBundle = boundPublicBundle;
                 localIdentityRecord =
                         deriveStableLocalIdentityRecord();
-                int bluetoothState = stockBluetoothState();
-                CarPlayBluetoothHandoffClient.Status handoffStatus =
-                        CarPlayBluetoothHandoffClient.Status
-                                .unavailable();
-                if (bluetoothState
-                        == BluetoothAdapter.STATE_ON) {
-                    handoffClient =
-                            new CarPlayBluetoothHandoffClient(
-                                    context.getContentResolver());
-                    handoffStatus = handoffClient.status();
-                }
-                CarPlayHandoffDecision.Mode mode =
-                        CarPlayHandoffDecision.decide(
-                                bluetoothState
-                                        == BluetoothAdapter.STATE_OFF,
-                                bluetoothState
-                                        == BluetoothAdapter.STATE_ON,
-                                handoffStatus.available,
-                                handoffStatus.wifiReady,
-                                handoffStatus.vehicleMediaActive,
-                                handoffStatus.prepared);
-                if (mode
-                        == CarPlayHandoffDecision.Mode.REFUSE) {
-                    throw new IOException(
-                            "Bluetooth/CarPlay readiness gate refused "
-                                    + "startup: adapterState="
-                                    + bluetoothState
-                                    + " provider="
-                                    + handoffStatus.available
-                                    + " wifiReady="
-                                    + handoffStatus.wifiReady
-                                    + " vehicleMediaActive="
-                                    + handoffStatus
-                                    .vehicleMediaActive
-                                    + " alreadyPrepared="
-                                    + handoffStatus.prepared);
-                }
-                if (mode
-                        == CarPlayHandoffDecision.Mode
-                        .COOPERATIVE_CARPLAY) {
-                    handoffMayBePrepared = true;
-                    CarPlayBluetoothHandoffClient.Status prepared =
-                            handoffClient.prepare();
-                    if (!prepared.available
-                            || !prepared.ready
-                            || !prepared.prepared) {
-                        throw new IOException(
-                                "CarPlay handoff preparation failed: "
-                                        + "ready="
-                                        + prepared.ready
-                                        + " prepared="
-                                        + prepared.prepared);
+                // No-root modes: prefer an attached USB adapter, then a native
+                // system shared HCI mux (stock Bluetooth ON, no root). Neither
+                // needs root or a CarPlay Bluetooth-off handoff.
+                String usbAdapter = UsbBluetoothAccess.attached(context)
+                        ? UsbBluetoothAccess.requireAdapter(context, this::appendLog) : null;
+                sharedHciFd = usbAdapter == null
+                        ? SharedHciAccess.tryOpen(context, this::appendLog) : null;
+                if (usbAdapter == null && sharedHciFd == null) {
+                    int bluetoothState = stockBluetoothState();
+                    CarPlayBluetoothHandoffClient.Status handoffStatus =
+                            CarPlayBluetoothHandoffClient.Status
+                                    .unavailable();
+                    if (bluetoothState
+                            == BluetoothAdapter.STATE_ON) {
+                        handoffClient =
+                                new CarPlayBluetoothHandoffClient(
+                                        context.getContentResolver());
+                        handoffStatus = handoffClient.status();
                     }
-                    handoffPrepared = true;
-                    appendLog("Cooperative CarPlay handoff prepared; "
-                            + "root manager session active.");
-                } else {
-                    appendLog("DIRECT HAL MODE: stock Bluetooth OFF; "
-                            + "CatPlay handoff not requested.");
+                    CarPlayHandoffDecision.Mode mode =
+                            CarPlayHandoffDecision.decide(
+                                    bluetoothState
+                                            == BluetoothAdapter.STATE_OFF,
+                                    bluetoothState
+                                            == BluetoothAdapter.STATE_ON,
+                                    handoffStatus.available,
+                                    handoffStatus.wifiReady,
+                                    handoffStatus.vehicleMediaActive,
+                                    handoffStatus.prepared);
+                    if (mode
+                            == CarPlayHandoffDecision.Mode.REFUSE) {
+                        throw new IOException(
+                                "Bluetooth/CarPlay readiness gate refused "
+                                        + "startup: adapterState="
+                                        + bluetoothState
+                                        + " provider="
+                                        + handoffStatus.available
+                                        + " wifiReady="
+                                        + handoffStatus.wifiReady
+                                        + " vehicleMediaActive="
+                                        + handoffStatus
+                                        .vehicleMediaActive
+                                        + " alreadyPrepared="
+                                        + handoffStatus.prepared);
+                    }
+                    if (mode
+                            == CarPlayHandoffDecision.Mode
+                            .COOPERATIVE_CARPLAY) {
+                        handoffMayBePrepared = true;
+                        CarPlayBluetoothHandoffClient.Status prepared =
+                                handoffClient.prepare();
+                        if (!prepared.available
+                                || !prepared.ready
+                                || !prepared.prepared) {
+                            throw new IOException(
+                                    "CarPlay handoff preparation failed: "
+                                            + "ready="
+                                            + prepared.ready
+                                            + " prepared="
+                                            + prepared.prepared);
+                        }
+                        handoffPrepared = true;
+                        appendLog("Cooperative CarPlay handoff prepared; "
+                                + "root manager session active.");
+                    } else {
+                        appendLog("DIRECT HAL MODE: stock Bluetooth OFF; "
+                                + "CatPlay handoff not requested.");
+                    }
                 }
-                String apk = context.getApplicationInfo().sourceDir;
-                String rootMain = handoffPrepared
-                        ? ROOT_CARPLAY_MAIN
-                        : ROOT_MAIN;
                 if (stopping) throw new IOException("Session cancelled before HAL startup");
                 if (opticalCode != null) {
                     if (replacedPair != null) retirePairForOpticalReplacement(replacedPair);
                     else if (encryptedPairingSessionFile.exists()) throw new IOException("A saved pair appeared before optical setup");
                 }
-                String command =
-                        "CLASSPATH=" + shellQuote(apk)
-                                + " app_process /system/bin "
-                                + rootMain
-                                + " --acknowledge-target "
-                                + TARGET_ACK
-                                + (operationalPairing != null
-                                    ? " --operational-pairing " + shellQuote(operationalPairing)
-                                    : (commitAuthorized ? " --commit-is-paired" : ""))
-                                + (opticalCode == null ? "" : " --optical-pairing");
-                process = new ProcessBuilder("su", "-c", command)
-                        .redirectErrorStream(true)
-                        .start();
+                if (usbAdapter != null || sharedHciFd != null) {
+                    java.util.List<String> hostArgs = new java.util.ArrayList<>(java.util.List.of(
+                            "--acknowledge-target", TARGET_ACK));
+                    if (operationalPairing != null) {
+                        hostArgs.add("--operational-pairing");
+                        hostArgs.add(operationalPairing);
+                    } else if (commitAuthorized) {
+                        hostArgs.add("--commit-is-paired");
+                    }
+                    if (opticalCode != null) hostArgs.add("--optical-pairing");
+                    if (operationalPairing == null && effectiveStrategies.includesExperimental()) {
+                        hostArgs.add("--strategies=" + effectiveStrategies.toCsv());
+                    }
+                    if (usbAdapter != null) {
+                        process = UsbHostProcess.start(context, hostArgs.toArray(new String[0]), usbAdapter);
+                    } else {
+                        android.os.ParcelFileDescriptor fdToTransfer = sharedHciFd;
+                        sharedHciFd = null;
+                        process = UsbHostProcess.startSharedHci(
+                                context, hostArgs.toArray(new String[0]), fdToTransfer);
+                    }
+                } else {
+                    String apk = context.getApplicationInfo().sourceDir;
+                    String rootMain = handoffPrepared
+                            ? ROOT_CARPLAY_MAIN
+                            : ROOT_MAIN;
+                    String command =
+                            "CLASSPATH=" + shellQuote(apk)
+                                    + " app_process /system/bin "
+                                    + rootMain
+                                    + " --acknowledge-target "
+                                    + TARGET_ACK
+                                    + (operationalPairing != null
+                                        ? " --operational-pairing " + shellQuote(operationalPairing)
+                                        : (commitAuthorized ? " --commit-is-paired" : ""))
+                                    + (opticalCode == null ? "" : " --optical-pairing")
+                                    + (operationalPairing == null && effectiveStrategies.includesExperimental()
+                                        ? " --strategies=" + effectiveStrategies.toCsv()
+                                        : "");
+                    process = new ProcessBuilder(RootShellCommand.arguments(command))
+                            .redirectErrorStream(true)
+                            .start();
+                }
                 rootProcess = process;
                 rootInput = new BufferedWriter(new OutputStreamWriter(
                         process.getOutputStream(), StandardCharsets.UTF_8));
@@ -537,12 +657,25 @@ final class BridgeSetupEngine implements AutoCloseable {
                             catch (IllegalArgumentException invalid) { appendLog("Invalid setup progress event ignored."); }
                             continue;
                         }
-                        if (line.startsWith("WATCH_DISCOVERED_V1:")) { discover(line); continue; }
+                        // The helper logs discoveries through ProtocolHost.log, which adds a
+                        // "[WatchHal] [T+...]" prefix, so match the marker anywhere in the line.
+                        String discoveryV2 = WatchDiscoveryEvent.findV2(line);
+                        if (discoveryV2 != null) { discoverV2(discoveryV2); continue; }
+                        String discovery = WatchDiscoveryEvent.find(line);
+                        if (discovery != null) { discover(discovery); continue; }
                         if (line.startsWith(HealthRegistryObservationCodec.PREFIX) || line.startsWith(HealthDataEventCodec.PREFIX) || line.startsWith(HealthPeerIdentityCodec.PREFIX)
                                 || line.startsWith(HealthOutboundIpcCodec.STATUS_PREFIX)) {
                             // Health Data is handled by OperationalWatchService in a ready pair/epoch.
                             // Pairing/debug stdout must also keep encrypted payloads out of the UI journal.
                             appendLog("HEALTH DATA ignored outside operational service; payload logged=false.");
+                            continue;
+                        }
+                        if (line.startsWith(WatchHardwareProperties.PREFIX)) {
+                            appendLog("WATCH DEVICE PROPERTIES ignored outside operational service; values logged=false.");
+                            continue;
+                        }
+                        if (line.startsWith(SysdiagnoseArchiveInventory.IPC_PREFIX)) {
+                            appendLog("SYSDIAGNOSE INVENTORY ignored outside operational service; names logged=false.");
                             continue;
                         }
                         if (line.startsWith(BridgeApplicationEventCodec.PREFIX)) {
@@ -602,10 +735,6 @@ final class BridgeSetupEngine implements AutoCloseable {
                                     line.substring("ACTIVATION-ALERT-V1:".length()));
                             continue;
                         }
-                        if (line.startsWith("EVENT:NOTIFICATION_DISMISS")) {
-                            Intent eventIntent = new Intent("dev.applewatchandroid.companion.ACTION_NOTIFICATION_DISMISS");
-                            context.sendBroadcast(eventIntent);
-                        }
                         if (line.contains("PAIRED IDS LIVE HOLD: session ready")) {
                             BridgeIpcDispatcher.getInstance().updateConnectionState(true, "Apple Watch");
                             Intent eventIntent = new Intent("dev.applewatchandroid.companion.ACTION_CONNECTION_STATE");
@@ -613,7 +742,7 @@ final class BridgeSetupEngine implements AutoCloseable {
                             eventIntent.putExtra("deviceName", "Apple Watch");
                             context.sendBroadcast(eventIntent);
                         }
-                        if (line.contains("PIN_REQUIRED:")) {
+                        if (line.contains("PIN_REQUIRED:") || line.contains("LEGACY_PIN_PROMPT_V1:")) {
                             setPinEntryEnabled(true);
                         }
                         if (line.contains(
@@ -665,6 +794,8 @@ final class BridgeSetupEngine implements AutoCloseable {
                         + ": "
                         + safeMessage(error));
             } finally {
+                SharedHciAccess.closeQuietly(sharedHciFd);
+                sharedHciFd = null;
                 if (handoffMayBePrepared
                         && !handoffResumed
                         && handoffClient != null) {
@@ -735,6 +866,9 @@ final class BridgeSetupEngine implements AutoCloseable {
             CompanionSessionState.refreshIdentity(context);
             throw failure;
         }
+        AppleWatchNotificationListenerService.onUnpaired();
+        new NotificationRelaySettings(context).clearWatchNotificationSettings();
+        WatchSettingsStore.clearAll(context);
         CompanionSessionState.refreshIdentity(context);
         appendLog("OPTICAL REPLACEMENT: encrypted previous pair archived and verified; Android identities retained.");
     }
@@ -811,10 +945,7 @@ final class BridgeSetupEngine implements AutoCloseable {
                                 + " "
                                 + mode;
                 process =
-                        new ProcessBuilder(
-                                "su",
-                                "-c",
-                                command)
+                        new ProcessBuilder(RootShellCommand.arguments(command))
                                 .redirectErrorStream(true)
                                 .start();
                 rootProcess = process;
@@ -966,10 +1097,7 @@ final class BridgeSetupEngine implements AutoCloseable {
                                 + TARGET_ACK
                                 + " --align-stock-identity";
                 process =
-                        new ProcessBuilder(
-                                "su",
-                                "-c",
-                                command)
+                        new ProcessBuilder(RootShellCommand.arguments(command))
                                 .redirectErrorStream(true)
                                 .start();
                 rootProcess = process;

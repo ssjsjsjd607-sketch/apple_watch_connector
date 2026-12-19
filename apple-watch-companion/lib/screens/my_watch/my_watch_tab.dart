@@ -1,289 +1,312 @@
-import '../../l10n/strings.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../providers/watch_provider.dart';
-import '../../theme/ios_colors.dart';
-import '../../theme/companion_spacing.dart';
-import '../../widgets/ios_list_section.dart';
-import '../../widgets/ios_list_tile.dart';
-import '../../widgets/native_face_collection_panel.dart';
-import '../face_gallery/native_face_library_screen.dart';
-import '../face_gallery/native_face_editor_screen.dart';
+import '../../controllers/native_face_controller.dart';
+import '../../l10n/strings.dart';
 import '../../models/native_face_collection.dart';
-import '../face_gallery/native_face_presentation.dart';
-import '../../widgets/watch_connection_card.dart';
+import '../../models/phone_find_state.dart';
+import '../../models/watch_connection_state.dart';
 import '../../providers/watch_connection_provider.dart';
-import '../connection/watch_connection_screen.dart';
-import '../../widgets/watch_telemetry_panel.dart';
+import '../../providers/watch_provider.dart';
+import '../../services/native_face_options.dart';
+import '../../theme/companion_spacing.dart';
+import '../../theme/ios_colors.dart';
+import '../../widgets/liquid_glass/liquid_glass_surface.dart';
+import '../../widgets/liquid_glass/liquid_glass_tab_bar.dart';
+import '../../widgets/native_face_collection_panel.dart';
 import '../../widgets/phone_find_panel.dart';
-import '../../widgets/watch_features_panel.dart';
-import 'general_settings_screen.dart';
-import 'display_brightness_screen.dart';
-import 'sounds_haptics_screen.dart';
-import 'notifications_screen.dart';
-import 'passcode_screen.dart';
-import 'action_button_screen.dart';
-import 'health_activity_screen.dart';
-import 'emergency_sos_screen.dart';
-import 'app_detail_screen.dart';
+import '../../widgets/watch_connection_card.dart';
+import '../connection/watch_connection_screen.dart';
+import '../face_gallery/native_face_editor_screen.dart';
+import '../face_gallery/native_face_library_screen.dart';
+import '../face_gallery/native_face_presentation.dart';
+import '../face_gallery/native_face_preview.dart';
+import 'my_watch_sections.dart';
 
-class MyWatchTab extends StatelessWidget {
+typedef _MyWatchSlice = ({
+  bool isConnected,
+  int? batteryLevel,
+  bool? isCharging,
+  PhoneFindState phoneFind,
+  NativeFaceController nativeFaces,
+  NativeFaceCollection? cachedFaceCollection,
+  bool faceProfilesLoaded,
+  String? selectedFaceId,
+  NativeWatchFace? selectedFace,
+  bool updateBadge,
+});
+
+class MyWatchTab extends StatefulWidget {
   const MyWatchTab({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final provider = context.watch<WatchProvider>();
-    final watch = provider.device;
-    void openFace(NativeWatchFace face, {bool fromLibrary = false}) {
-      final collection = provider.faceCollection;
-      final current = collection.face(face.id);
-      if (current == null ||
-          collection.pair == null ||
-          collection.epoch == null) {
-        return;
-      }
-      Navigator.of(context, rootNavigator: fromLibrary).push(
-        CupertinoPageRoute(
-          builder: (_) => NativeFaceEditorScreen(
-            face: current,
-            pair: collection.pair!,
-            epoch: collection.epoch!,
-          ),
-        ),
-      );
-    }
+  State<MyWatchTab> createState() => _MyWatchTabState();
+}
 
-    final connection = context.watch<WatchConnectionProvider>().state;
+class _MyWatchTabState extends State<MyWatchTab> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Widget? _buildActiveFacePreview(
+    BuildContext context,
+    _MyWatchSlice slice,
+    NativeFaceCollection? visibleCachedFaces,
+  ) {
+    final selectedFace =
+        slice.selectedFace ??
+        (visibleCachedFaces?.selected == null
+            ? null
+            : visibleCachedFaces!.face(visibleCachedFaces.selected!));
+    if (selectedFace == null) return null;
+    final profile = NativeFaceOptions.profile(selectedFace);
+    if (profile == null) return null;
+    final watch = context.read<WatchProvider>();
+    final previewCatalog = slice.selectedFace != null
+        ? watch.nativeFaces.collection.cachedComplicationCatalog
+        : (visibleCachedFaces?.cachedComplicationCatalog ?? const {});
+    return NativeFacePreview(
+      template: profile,
+      width: 40,
+      configuration: selectedFace.cachedConfiguration,
+      configurationKey: selectedFace.cachedConfigurationKey,
+      fallbackToDefault: false,
+      clipRounded: false,
+      monogramText: watch.monogramSync.text,
+      complicationCatalog: previewCatalog,
+    );
+  }
+
+  void _openFace(BuildContext context, NativeWatchFace face) {
+    final collection = context.read<WatchProvider>().faceCollection;
+    final current = collection.face(face.id);
+    if (current == null ||
+        collection.pair == null ||
+        collection.epoch == null) {
+      return;
+    }
+    Navigator.of(context, rootNavigator: true).push(
+      CupertinoPageRoute(
+        builder: (_) => NativeFaceEditorScreen(
+          face: current,
+          pair: collection.pair!,
+          epoch: collection.epoch!,
+        ),
+      ),
+    );
+  }
+
+  void _openFaceLibrary(BuildContext context, NativeFaceController controller) {
+    Navigator.of(context, rootNavigator: true).push(
+      CupertinoPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => NativeFaceLibraryScreen(
+          controller: controller,
+          faceTitle: nativeFaceTitle,
+          monogramText: context.read<WatchProvider>().monogramSync.text,
+          openFace: (face) => _openFace(context, face),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Strings.of(context);
+    final slice = context.select<WatchProvider, _MyWatchSlice>((p) {
+      final selectedId = p.nativeFaces.activeSelectedId;
+      final phase = p.softwareUpdate.phase;
+      return (
+        isConnected: p.device.isConnected,
+        batteryLevel: p.device.telemetry.batteryLevel,
+        isCharging: p.device.telemetry.isCharging,
+        phoneFind: p.phoneFind,
+        nativeFaces: p.nativeFaces,
+        cachedFaceCollection: p.cachedFaceCollection,
+        faceProfilesLoaded: p.faceProfilesLoaded,
+        selectedFaceId: selectedId,
+        selectedFace: selectedId == null
+            ? null
+            : p.faceCollection.face(selectedId),
+        updateBadge:
+            p.softwareUpdate.connected &&
+            (phase == 'AVAILABLE' || phase == 'PREPARED'),
+      );
+    });
+    final connection = context
+        .select<WatchConnectionProvider, WatchConnectionState>((c) => c.state);
+
+    final cachedFaces = slice.cachedFaceCollection;
+    final allowCachedFaces =
+        cachedFaces != null &&
+        (!connection.bridgeAvailable ||
+            (connection.hasPair &&
+                (connection.pairId.isEmpty ||
+                    connection.pairId == cachedFaces.pair)));
+    final visibleCachedFaces = allowCachedFaces ? cachedFaces : null;
+    final activeFacePreview = _buildActiveFacePreview(
+      context,
+      slice,
+      visibleCachedFaces,
+    );
+
+    final showPhoneFindBanner =
+        connection.features.phoneFind &&
+        (slice.phoneFind.active ||
+            (slice.phoneFind.available && !slice.phoneFind.flashPermission));
+
+    final showConnectionCard =
+        !connection.connected ||
+        !connection.hasPair ||
+        !connection.bridgeAvailable ||
+        connection.setupRunning ||
+        connection.pinRequired ||
+        connection.needsWatchConfirmation;
+
+    final headerTitle =
+        connection.connected &&
+            connection.hasPair &&
+            connection.modelName.isNotEmpty
+        ? connection.modelName
+        : s.myWatch;
+
+    final validBattery =
+        slice.batteryLevel != null &&
+        slice.batteryLevel! >= 0 &&
+        slice.batteryLevel! <= 100;
+
+    final bottomClearance = LiquidGlassChromeScope.bottomClearanceOf(context);
+    final normalizedQuery = _query.trim().toLowerCase();
 
     return CupertinoPageScaffold(
       backgroundColor: IosColors.systemBackground,
       child: CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         slivers: [
           CupertinoSliverNavigationBar(
-            largeTitle: Text(Strings.current.myWatch),
-            backgroundColor: const Color(0xCC121212),
-            trailing: CupertinoButton(
-              padding: EdgeInsets.zero,
-              child: Text(
-                Strings.current.allWatches,
-                style: TextStyle(
-                  color: IosColors.systemOrange,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              onPressed: () {
-                _showAllWatchesSheet(context);
+            largeTitle: Text(headerTitle),
+            backgroundColor: IosColors.systemBackground,
+            border: null,
+            // Authentic iOS 26.2 Watch.app floating glass pill "All Watches".
+            leading: LiquidGlassPillButton(
+              label: s.allWatches,
+              onPressed: () => _openConnection(context),
+            ),
+            trailing: connection.connected && validBattery
+                ? MyWatchHeaderBatteryBadge(
+                    level: slice.batteryLevel!,
+                    charging: slice.isCharging == true,
+                    onTap: () => _openConnection(context),
+                  )
+                : null,
+          ),
+          if (slice.isConnected && connection.features.telemetry)
+            CupertinoSliverRefreshControl(
+              onRefresh: () async {
+                final watch = context.read<WatchProvider>();
+                await watch.refreshDeviceInfo();
+                if ((!watch.nativeFaces.collection.complete ||
+                        watch.nativeFaces.isMutationBaselineStale) &&
+                    !watch.nativeFaces.busy) {
+                  await watch.nativeFaces.refresh();
+                }
               },
             ),
-          ),
           SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: CompanionSpacing.contentGap),
-
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: GestureDetector(
-                    onTap: () => _showAllWatchesSheet(context),
-                    child: WatchConnectionCard(state: connection),
-                  ),
-                ),
-                const SizedBox(height: CompanionSpacing.sectionGap / 2),
-                IosListSection(
-                  children: [
-                    IosListTile(
-                      title: Strings.current.watchConnection,
-                      trailingText: connection.hasPair
-                          ? Strings.current.savedWatch
-                          : Strings.current.pairAppleWatch,
-                      onTap: () => _showAllWatchesSheet(context),
-                    ),
-                  ],
-                ),
-                WatchFeaturesPanel(state: connection),
-                if (watch.isConnected && connection.features.telemetry)
+                if (showConnectionCard) ...[
+                  const SizedBox(height: CompanionSpacing.contentGap),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                    child: WatchTelemetryPanel(
-                      telemetry: watch.telemetry,
-                      connected: watch.isConnected,
-                      refresh: provider.refreshDeviceInfo,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: CompanionSpacing.pageInset,
+                    ),
+                    child: WatchConnectionCard(
+                      state: connection,
+                      showChevron: true,
+                      activeFacePreview: activeFacePreview,
+                      batteryLevel: slice.batteryLevel,
+                      isCharging: slice.isCharging,
+                      onTap: () => _openConnection(context),
                     ),
                   ),
-                if (connection.features.phoneFind)
-                  PhoneFindPanel(
-                    state: provider.phoneFind,
-                    stop: provider.stopPhonePing,
-                    permission: provider.requestPhoneFlashPermission,
+                ],
+                // iOS 26.2 inline "Search Settings" rounded pill (`44 pt` height).
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    CompanionSpacing.pageInset,
+                    12,
+                    CompanionSpacing.pageInset,
+                    6,
                   ),
-                if (connection.features.nativeFaces)
-                  NativeFaceCollectionPanel(
-                    faceTitle: nativeFaceTitle,
-                    openFace: openFace,
-                    controller: provider.nativeFaces,
-                    manage: () =>
-                        Navigator.of(context, rootNavigator: true).push(
-                          CupertinoPageRoute(
-                            fullscreenDialog: true,
-                            builder: (_) => NativeFaceLibraryScreen(
-                              controller: provider.nativeFaces,
-                              faceTitle: nativeFaceTitle,
-                              openFace: (face) =>
-                                  openFace(face, fromLibrary: true),
-                            ),
-                          ),
-                        ),
+                  child: MyWatchSettingsSearchPill(
+                    controller: _searchController,
+                    placeholder: s.searchSettings,
+                    onChanged: (value) => setState(() => _query = value),
                   ),
-                // --- Main Settings Navigation List ---
-                if (connection.features.watchSettings)
-                  IosListSection(
-                    children: [
-                      IosListTile(
-                        icon: CupertinoIcons.gear_alt_fill,
-                        iconBackgroundColor: IosColors.systemGray,
-                        title: Strings.current.general,
-                        onTap: () {
-                          Navigator.of(context).push(
-                            CupertinoPageRoute(
-                              builder: (_) => const GeneralSettingsScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      if (connection.features.supports('displaySettings'))
-                        IosListTile(
-                          icon: CupertinoIcons.sun_max_fill,
-                          iconBackgroundColor: IosColors.systemBlue,
-                          title: Strings.current.displayBrightness,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              CupertinoPageRoute(
-                                builder: (_) => const DisplayBrightnessScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      if (connection.features.supports('soundSettings'))
-                        IosListTile(
-                          icon: CupertinoIcons.speaker_2_fill,
-                          iconBackgroundColor: IosColors.systemPink,
-                          title: Strings.current.soundsHaptics,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              CupertinoPageRoute(
-                                builder: (_) => const SoundsHapticsScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      if (connection.features.notifications)
-                        IosListTile(
-                          icon: CupertinoIcons.bell_fill,
-                          iconBackgroundColor: IosColors.systemRed,
-                          title: Strings.current.notifications,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              CupertinoPageRoute(
-                                builder: (_) => const NotificationsScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      if (connection.features.supports('passcode'))
-                        IosListTile(
-                          icon: CupertinoIcons.lock_shield_fill,
-                          iconBackgroundColor: IosColors.systemIndigo,
-                          title: Strings.current.passcode,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              CupertinoPageRoute(
-                                builder: (_) => const PasscodeScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      if (connection.features.supports('actionButton'))
-                        IosListTile(
-                          icon:
-                              CupertinoIcons.slider_horizontal_below_rectangle,
-                          iconBackgroundColor: IosColors.actionButtonOrange,
-                          title: Strings.current.actionButton,
-                          trailingText: provider.settings.actionButtonApp,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              CupertinoPageRoute(
-                                builder: (_) => const ActionButtonScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      if (connection.features.health)
-                        IosListTile(
-                          icon: CupertinoIcons.heart_fill,
-                          iconBackgroundColor: IosColors.activityRed,
-                          title: Strings.current.activityHealth,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              CupertinoPageRoute(
-                                builder: (_) => const HealthActivityScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                      if (connection.features.supports('emergencySos'))
-                        IosListTile(
-                          icon: CupertinoIcons.bandage_fill,
-                          iconBackgroundColor: IosColors.systemRed,
-                          title: Strings.current.emergencySos,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              CupertinoPageRoute(
-                                builder: (_) => const EmergencySosScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                    ],
+                ),
+                if (normalizedQuery.isNotEmpty)
+                  MyWatchSettingsSearchResults(
+                    connection: connection,
+                    query: normalizedQuery,
+                    onOpenConnection: () => _openConnection(context),
+                    onOpenFaceLibrary: () =>
+                        _openFaceLibrary(context, slice.nativeFaces),
+                    onPushScreen: (screen) => _push(context, screen),
+                  )
+                else ...[
+                  if (showPhoneFindBanner)
+                    PhoneFindPanel(
+                      state: slice.phoneFind,
+                      stop: () => context.read<WatchProvider>().stopPhonePing(),
+                      permission: () => context
+                          .read<WatchProvider>()
+                          .requestPhoneFlashPermission(),
+                    ),
+                  if (connection.features.nativeFaces)
+                    NativeFaceCollectionPanel(
+                      faceTitle: nativeFaceTitle,
+                      openFace: (face) => _openFace(context, face),
+                      controller: slice.nativeFaces,
+                      cachedCollection: visibleCachedFaces,
+                      productType: connection.productType,
+                      monogramText: context
+                          .read<WatchProvider>()
+                          .monogramSync
+                          .text,
+                      manage: () =>
+                          _openFaceLibrary(context, slice.nativeFaces),
+                    ),
+                  MyWatchSettingsGroups(
+                    connection: connection,
+                    updateBadge: slice.updateBadge,
+                    onPushScreen: (screen) => _push(context, screen),
                   ),
-
-                // --- Installed Apps Section ---
-                if (connection.features.appManagement)
-                  IosListSection(
-                    header: Strings.current.installedOnAppleWatch,
-                    children: provider.installedApps.map((app) {
-                      return IosListTile(
-                        icon: app.icon,
-                        iconBackgroundColor: app.iconBackgroundColor,
-                        title: app.name,
-                        trailingText: app.showOnWatch
-                            ? Strings.current.installed
-                            : Strings.current.hidden,
-                        onTap: () {
-                          Navigator.of(context).push(
-                            CupertinoPageRoute(
-                              builder: (_) => AppDetailScreen(app: app),
-                            ),
-                          );
-                        },
-                      );
-                    }).toList(),
-                  ),
-
-                const SizedBox(height: CompanionSpacing.pageInset),
+                ],
               ],
             ),
           ),
+          SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
         ],
       ),
     );
   }
 
-  void _showAllWatchesSheet(BuildContext context) {
+  void _push(BuildContext context, Widget screen) {
+    Navigator.of(context).push(CupertinoPageRoute(builder: (_) => screen));
+  }
+
+  void _openConnection(BuildContext context) {
     Navigator.of(
       context,
+      rootNavigator: true,
     ).push(CupertinoPageRoute(builder: (_) => const WatchConnectionScreen()));
   }
 }

@@ -2,12 +2,18 @@ package dev.applewatchandroid.bridge;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
+import java.security.SecureRandom;
+import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import static dev.applewatchandroid.bridge.DesktopTestSupport.*;
 import static dev.applewatchandroid.bridge.ProtocolHost.*;
 
 /** Tests the actual private/public boundary and log lifetime, without a Watch. */
@@ -29,37 +35,171 @@ public final class LinuxProtocolOutputTest {
             try (var output = new LinuxProtocolOutput(root.resolve("protocol.log"), secrets, bonds, records, stop)) {
                 System.out.println("ACTIVATION bodyPreview=PRIVATE_BODY");
                 System.out.println(envelope);
-                if (!Boolean.TRUE.equals(bonds.poll()) || !Arrays.equals(bond, secrets.load("bond.sealed"))) {
-                    throw new AssertionError("Persistence ACK before durable readback");
-                }
+                assertTrue(Boolean.TRUE.equals(bonds.poll()), "Persistence ACK before durable readback");
+                assertArrayEquals(bond, secrets.load("bond.sealed"), "Persistence ACK before durable readback");
                 System.out.println(PAIRING_SESSION_PREFIX + "INVALID_SECRET");
-                if (!Boolean.FALSE.equals(records.poll())) throw new AssertionError("Invalid record was acknowledged");
+                assertTrue(Boolean.FALSE.equals(records.poll()), "Invalid record was acknowledged");
             }
-            if (System.out != capture) throw new AssertionError("Stdout not restored");
+            assertTrue(System.out == capture, "Stdout not restored");
             String visible = publicBytes.toString(StandardCharsets.UTF_8);
             String journal = Files.readString(root.resolve("protocol.log"));
             for (String secret : new String[]{envelope, "INVALID_SECRET", "PRIVATE_BODY"}) {
-                if (visible.contains(secret) || journal.contains(secret)) throw new AssertionError("Private envelope leaked");
+                assertNotContains(visible, secret, "Private envelope leaked");
+                assertNotContains(journal, secret, "Private envelope leaked");
             }
-            if (!visible.contains("LINUX_SECRET_STORE_FAILED")) throw new AssertionError("Missing failure receipt");
+            assertContains(visible, "LINUX_SECRET_STORE_FAILED", "Missing failure receipt");
             try (var output = new LinuxProtocolOutput(root.resolve("protocol.log"), secrets, bonds, records, stop)) {
                 System.out.println(LOCAL_IDENTITY_PREFIX + "NEVER_PUBLIC");
             }
-            if (!stop.get() || publicBytes.toString(StandardCharsets.UTF_8).contains("NEVER_PUBLIC")) {
-                throw new AssertionError("Unexpected private envelope did not stop output");
-            }
+            assertTrue(stop.get(), "Unexpected private envelope did not stop output");
+            assertNotContains(publicBytes.toString(StandardCharsets.UTF_8), "NEVER_PUBLIC",
+                    "Unexpected private envelope did not stop output");
             try (var journalWriter = new LinuxProtocolOutput.Journal(root.resolve("small.log"), 10)) {
                 journalWriter.append("123456");
                 journalWriter.append("abcdef");
             }
-            if (Files.size(root.resolve("small.log")) > 10 || !Files.exists(root.resolve("protocol.previous.log"))) {
-                throw new AssertionError("Journal rotation failed");
+            assertTrue(Files.size(root.resolve("small.log")) <= 10 && Files.exists(root.resolve("protocol.previous.log")),
+                    "Journal rotation failed");
+
+            // Verify LinuxHealthController consumes private Health IPC frames while preserving
+            // BridgeApplicationEventCodec projection to stdout for Rust/Flutter, and verify
+            // UTF-8 wire output + Windows CRLF stripping even when previous System.out is non-UTF-8.
+            stop.set(false);
+            ByteArrayOutputStream healthOut = new ByteArrayOutputStream();
+            Charset nonUtf8 = Charset.isSupported("GBK") ? Charset.forName("GBK") : StandardCharsets.ISO_8859_1;
+            System.setOut(new PrintStream(healthOut, true, nonUtf8));
+            byte[] aboutBytes = new byte[]{0x28, 83, 0x30, 1}; // field 5 batteryCapacity=83, field 6 charging=true
+            byte[] appFrame;
+            try (var appEvent = new BridgeApplicationEventCodec.Event(
+                    NanoSystemSettingsDiagnostics.TOPIC,
+                    NanoSystemSettingsDiagnostics.ABOUT_RESPONSE,
+                    true,
+                    aboutBytes)) {
+                appFrame = BridgeApplicationEventCodec.encode(appEvent);
             }
+            String appLine = BridgeApplicationEventCodec.PREFIX
+                    + BridgeBase64.encodeToString(appFrame, BridgeBase64.NO_WRAP);
+            LinuxIdentityStore idStore = new LinuxIdentityStore(secrets, new SecureRandom());
+            var outbound = new LinkedBlockingQueue<OutboundAppMessage>(4);
+            try (var output = new LinuxProtocolOutput(root.resolve("health-protocol.log"), secrets, bonds, records, stop);
+                 var health = new LinuxHealthController(root, secrets, idStore, outbound, stop)) {
+                output.attachHealth(health);
+                ProtocolHost.log("UTF8 PROBE: 中文 Watch8,2");
+                System.out.println(HealthDataEventCodec.PREFIX + "PRIVATE_HEALTH_CIPHERTEXT");
+                System.out.println(appLine);
+                // Simulate Windows CRLF framing on BRIDGE_TRANSPORT_V1:DOWN.
+                System.out.print("BRIDGE_TRANSPORT_V1:DOWN\r\n");
+                System.out.flush();
+            }
+            byte[] rawHealthBytes = healthOut.toByteArray();
+            String healthVisible = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(rawHealthBytes))
+                    .toString();
+            String healthJournal = Files.readString(root.resolve("health-protocol.log"), StandardCharsets.UTF_8);
+            assertTrue(healthVisible.contains("Δ") && healthVisible.contains("中文 Watch8,2"),
+                    "UTF-8 characters were corrupted on non-UTF-8 previous PrintStream: " + healthVisible);
+            assertNotContains(healthVisible, "\r", "CRLF carriage return leaked into wire output or journal");
+            assertNotContains(healthJournal, "\r", "CRLF carriage return leaked into wire output or journal");
+            assertNotContains(healthVisible, "PRIVATE_HEALTH_CIPHERTEXT", "Private Health IPC leaked to stdout or journal");
+            assertNotContains(healthJournal, "PRIVATE_HEALTH_CIPHERTEXT", "Private Health IPC leaked to stdout or journal");
+            assertTrue(healthVisible.contains("DESKTOP_ABOUT_V1:") && healthVisible.contains("\"batteryLevel\":83"),
+                    "BridgeApplicationEventCodec was swallowed instead of projected: " + healthVisible);
+            assertContains(healthJournal, "LINUX HEALTH transport down",
+                    "Windows CRLF BRIDGE_TRANSPORT_V1:DOWN did not trigger health.onTransportDown()");
+
+            // Verify BRIDGE_COMMAND_STATUS_V1: interception -> DESKTOP_OPERATION_STATUS_V1: JSON
+            // through ProtocolHost.queueStructuredRequest(SEND_TEST_BULLETIN) without leaking raw base64 or requestId to protocol.log.
+            ByteArrayOutputStream opOut = new ByteArrayOutputStream();
+            System.setOut(new PrintStream(opOut, true, StandardCharsets.UTF_8));
+            UUID opEpoch = ProtocolHost.OPERATIONAL_REQUESTS.newEpoch();
+            UUID opReqId = UUID.fromString("33333333-4444-4555-8666-777777777777");
+            var opQueue = new LinkedBlockingQueue<OutboundAppMessage>(4);
+            String secB64 = BridgeBase64.encodeToString("com.example.desktop".getBytes(StandardCharsets.UTF_8), BridgeBase64.NO_WRAP);
+            String nameB64 = BridgeBase64.encodeToString("Desktop".getBytes(StandardCharsets.UTF_8), BridgeBase64.NO_WRAP);
+            String titleB64 = BridgeBase64.encodeToString("Private Op Title".getBytes(StandardCharsets.UTF_8), BridgeBase64.NO_WRAP);
+            String bodyB64 = BridgeBase64.encodeToString("Private Op Body".getBytes(StandardCharsets.UTF_8), BridgeBase64.NO_WRAP);
+            String testCmd = "SEND_TEST_BULLETIN:" + secB64 + ":" + nameB64 + ":" + titleB64 + ":" + bodyB64;
+            String rawAckStatusB64 = BridgeBase64.encodeToString(
+                    BridgeCommandCodec.encode(new BridgeCommandCodec.Status(
+                            opReqId, opEpoch, BridgeCommandCodec.Stage.APP_ACK_RECEIVED)),
+                    BridgeBase64.NO_WRAP);
+            try (var output = new LinuxProtocolOutput(root.resolve("op-protocol.log"), secrets, bonds, records, stop)) {
+                ProtocolHost.queueStructuredRequest(
+                        new BridgeCommandCodec.Request(opReqId, opEpoch, BridgeClock.elapsedRealtime() + 20_000, testCmd),
+                        opQueue);
+                ProtocolHost.publishCommandStatus(new BridgeCommandCodec.Status(
+                        opReqId, opEpoch, BridgeCommandCodec.Stage.APP_ACK_RECEIVED));
+                System.out.println(BridgeCommandCodec.STATUS_PREFIX + "!!!MALFORMED!!!");
+                ProtocolHost.OPERATIONAL_REQUESTS.disconnect();
+            } finally {
+                ProtocolHost.OPERATIONAL_REQUESTS.disconnect();
+            }
+            String opVisible = opOut.toString(StandardCharsets.UTF_8);
+            String opJournal = Files.readString(root.resolve("op-protocol.log"), StandardCharsets.UTF_8);
+            assertTrue(opVisible.contains("DESKTOP_OPERATION_STATUS_V1:{\"requestId\":\"" + opReqId + "\",\"status\":\"HAL_ACCEPTED\"}")
+                    && opVisible.contains("DESKTOP_OPERATION_STATUS_V1:{\"requestId\":\"" + opReqId + "\",\"status\":\"APP_ACK_RECEIVED\"}")
+                    && opVisible.contains("DESKTOP_OPERATION_STATUS_V1:{\"requestId\":\"" + opReqId + "\",\"status\":\"EXPIRED\"}"),
+                    "Missing projected DESKTOP_OPERATION_STATUS_V1 JSON: " + opVisible);
+            assertNotContains(opVisible, BridgeCommandCodec.STATUS_PREFIX, "Raw BRIDGE_COMMAND_STATUS_V1 leaked to stdout: " + opVisible);
+            assertNotContains(opVisible, rawAckStatusB64, "Raw BRIDGE_COMMAND_STATUS_V1 leaked to stdout: " + opVisible);
+            assertNotContains(opVisible, "!!!MALFORMED!!!", "Raw BRIDGE_COMMAND_STATUS_V1 leaked to stdout: " + opVisible);
+            assertNotContains(opJournal, BridgeCommandCodec.STATUS_PREFIX, "Raw command status or requestId leaked to protocol.log: " + opJournal);
+            assertNotContains(opJournal, rawAckStatusB64, "Raw command status or requestId leaked to protocol.log: " + opJournal);
+            assertNotContains(opJournal, opReqId.toString(), "Raw command status or requestId leaked to protocol.log: " + opJournal);
+            assertNotContains(opJournal, "Private Op Title", "Raw command status or requestId leaked to protocol.log: " + opJournal);
+            assertTrue(opJournal.contains("DESKTOP OPERATION STATUS: stage=APP_ACK_RECEIVED; requestId logged=false.")
+                    && opJournal.contains("DESKTOP OPERATION STATUS rejected; payload logged=false."),
+                    "Missing clean operation status summary in protocol.log: " + opJournal);
+
+            // Verify WATCH_DEVICE_PROPERTIES_V1: -> DESKTOP_DEVICE_PROPERTIES_V1: and SYSDIAGNOSE_INVENTORY_V1:
+            // are forwarded cleanly to stdout while redacting serial/MACs and archive names from protocol.log.
+            ByteArrayOutputStream propOut = new ByteArrayOutputStream();
+            System.setOut(new PrintStream(propOut, true, StandardCharsets.UTF_8));
+            String secretSerial = "G99SECRET9876";
+            String secretBtMac = "aa:bb:cc:dd:ee:01";
+            String secretWifiMac = "11:22:33:44:55:02";
+            String secretArchive = "sysdiagnose_2026.12.14_12-00-00+0000_Watch-OS_Watch_23S303.tar.gz";
+            try (var output = new LinuxProtocolOutput(root.resolve("props-protocol.log"), secrets, bonds, records, stop)) {
+                System.out.println(WatchHardwareProperties.PREFIX
+                        + WatchHardwareProperties.encodeJson(
+                                new WatchHardwareProperties.Properties(secretSerial, secretBtMac, secretWifiMac)));
+                System.out.println(WatchHardwareProperties.PREFIX + "{\"seId\":\"NEVER\"}");
+                System.out.println(SysdiagnoseArchiveInventory.IPC_PREFIX
+                        + SysdiagnoseArchiveInventory.encodeIpcJson(
+                                1_750_000_000_000L, true, 1, java.util.List.of(secretArchive)));
+                System.out.println(SysdiagnoseArchiveInventory.IPC_PREFIX
+                        + "{\"observedAt\":1,\"correlated\":true,\"entryCount\":1,\"archives\":[\"../evil.tar.gz\"]}");
+            }
+            String propVisible = propOut.toString(StandardCharsets.UTF_8);
+            String propJournal = Files.readString(root.resolve("props-protocol.log"), StandardCharsets.UTF_8);
+            assertTrue(propVisible.contains("DESKTOP_DEVICE_PROPERTIES_V1:{")
+                    && propVisible.contains(secretSerial)
+                    && propVisible.contains(secretBtMac)
+                    && propVisible.contains(secretWifiMac),
+                    "Hardware properties were not projected to stdout: " + propVisible);
+            assertNotContains(propVisible, WatchHardwareProperties.PREFIX, "Raw WATCH_DEVICE_PROPERTIES_V1 leaked to stdout");
+            assertNotContains(propVisible, "NEVER", "Invalid hardware properties leaked to stdout");
+            assertTrue(propVisible.contains("SYSDIAGNOSE_INVENTORY_V1:{")
+                    && propVisible.contains(secretArchive),
+                    "Sysdiagnose inventory was not projected to stdout: " + propVisible);
+            assertNotContains(propVisible, "../evil.tar.gz", "Unsafe sysdiagnose entry leaked to stdout");
+
+            for (String sensitive : new String[]{secretSerial, secretBtMac, secretWifiMac, secretArchive, "NEVER", "../evil.tar.gz"}) {
+                assertNotContains(propJournal, sensitive, "Sensitive device/sysdiagnose value leaked to protocol.log: " + sensitive);
+            }
+            assertContains(propJournal, "DESKTOP DEVICE PROPERTIES RX: hasSerial=true hasBtMac=true hasWifiMac=true; values logged=false.",
+                    "Missing redacted hardware properties log summary");
+            assertContains(propJournal, "DESKTOP DEVICE PROPERTIES rejected; values logged=false.",
+                    "Missing rejected hardware properties log summary");
+            assertContains(propJournal, "DESKTOP SYSDIAGNOSE INVENTORY RX: correlated=true entries=1; names logged=false.",
+                    "Missing redacted sysdiagnose log summary");
+            assertContains(propJournal, "DESKTOP SYSDIAGNOSE INVENTORY rejected; names logged=false.",
+                    "Missing rejected sysdiagnose log summary");
         } finally {
             System.setOut(console);
-            try (var paths = Files.walk(root)) {
-                for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(path);
-            }
+            deleteRecursively(root);
         }
         System.out.println("Linux protocol output: PASS");
     }

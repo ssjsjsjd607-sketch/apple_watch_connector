@@ -22,10 +22,19 @@ final class LinuxProtocolOutput implements AutoCloseable {
     private final PrintStream previous;
     private final PrintStream filtered;
     private final Journal journal;
+    private final DesktopApplicationEventProjector projector = new DesktopApplicationEventProjector();
+    private volatile LinuxHealthController health;
 
     LinuxProtocolOutput(Path path, DesktopSecretStore secrets, BlockingQueue<Boolean> bonds,
                         BlockingQueue<Boolean> records, AtomicBoolean stop) throws IOException {
+        this(path, secrets, bonds, records, stop, null);
+    }
+
+    LinuxProtocolOutput(Path path, DesktopSecretStore secrets, BlockingQueue<Boolean> bonds,
+                        BlockingQueue<Boolean> records, AtomicBoolean stop,
+                        LinuxHealthController health) throws IOException {
         previous = System.out;
+        this.health = health;
         journal = new Journal(path, 16 * 1024 * 1024);
         filtered = new PrintStream(new OutputStream() {
             private final ByteArrayOutputStream line = new ByteArrayOutputStream();
@@ -38,10 +47,16 @@ final class LinuxProtocolOutput implements AutoCloseable {
                 byte[] bytes = line.toByteArray();
                 line.reset();
                 try {
-                    accept(new String(bytes, StandardCharsets.UTF_8), secrets, bonds, records);
+                    // Strip trailing CR so Windows PrintStream.println ("\r\n") matches exact markers
+                    // such as BRIDGE_TRANSPORT_V1:DOWN and keeps protocol.log LF-normalized.
+                    int length = bytes.length > 0 && bytes[bytes.length - 1] == '\r'
+                            ? bytes.length - 1
+                            : bytes.length;
+                    accept(new String(bytes, 0, length, StandardCharsets.UTF_8), secrets, bonds, records);
                 } catch (IOException failure) {
                     stop.set(true);
-                    previous.println("LINUX_OUTPUT_FAILED");
+                    writeUtf8Line("LINUX_OUTPUT_FAILED");
+                    previous.flush();
                     throw failure;
                 } finally { Arrays.fill(bytes, (byte) 0); }
             }
@@ -49,8 +64,19 @@ final class LinuxProtocolOutput implements AutoCloseable {
         System.setOut(filtered);
     }
 
+    void attachHealth(LinuxHealthController health) {
+        this.health = health;
+    }
+
+    private void writeUtf8Line(String line) throws IOException {
+        // System.out's platform encoding (e.g. GBK on Chinese Windows) can differ from UTF-8;
+        // Rust's event pipe always parses strict UTF-8 lines.
+        previous.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+    }
+
     private void accept(String text, DesktopSecretStore secrets, BlockingQueue<Boolean> bonds,
                         BlockingQueue<Boolean> records) throws IOException {
+        LinuxHealthController currentHealth = health;
         String prefix = text.startsWith(BOND_SECRET_PREFIX) ? BOND_SECRET_PREFIX
                 : text.startsWith(PAIRING_SESSION_PREFIX) ? PAIRING_SESSION_PREFIX : null;
         if (prefix == null) {
@@ -58,11 +84,89 @@ final class LinuxProtocolOutput implements AutoCloseable {
                     || text.startsWith(RESTORED_PAIRING_SESSION_PREFIX)) {
                 throw new IOException("Unexpected private output envelope");
             }
+            if ("BRIDGE_TRANSPORT_V1:DOWN".equals(text)) {
+                projector.reset();
+                if (currentHealth != null) {
+                    currentHealth.onTransportDown();
+                }
+            }
+            if (currentHealth != null && currentHealth.handleLine(text)) {
+                // Consume raw Health IPC frames inside JVM without exposing key/ciphertext to stdout or journal.
+                return;
+            }
+            if (text.startsWith(WatchHardwareProperties.PREFIX)) {
+                try {
+                    WatchHardwareProperties.Properties props = WatchHardwareProperties.decodeJson(
+                            text.substring(WatchHardwareProperties.PREFIX.length()));
+                    writeUtf8Line(WatchHardwareProperties.DESKTOP_PREFIX + WatchHardwareProperties.encodeJson(props));
+                    previous.flush();
+                    journal.append("DESKTOP DEVICE PROPERTIES RX: hasSerial=" + (props.serialNumber() != null)
+                            + " hasBtMac=" + (props.bluetoothAddress() != null)
+                            + " hasWifiMac=" + (props.wifiAddress() != null)
+                            + "; values logged=false.");
+                } catch (IllegalArgumentException invalid) {
+                    journal.append("DESKTOP DEVICE PROPERTIES rejected; values logged=false.");
+                }
+                return;
+            }
+            if (text.startsWith(SysdiagnoseArchiveInventory.IPC_PREFIX)) {
+                try {
+                    SysdiagnoseArchiveInventory.Snapshot snapshot = SysdiagnoseArchiveInventory.decodeIpcJson(
+                            text.substring(SysdiagnoseArchiveInventory.IPC_PREFIX.length()));
+                    writeUtf8Line(SysdiagnoseArchiveInventory.IPC_PREFIX
+                            + SysdiagnoseArchiveInventory.encodeIpcJson(
+                                    snapshot.observedAt(),
+                                    snapshot.correlated(),
+                                    snapshot.entryCount(),
+                                    snapshot.archives()));
+                    previous.flush();
+                    journal.append("DESKTOP SYSDIAGNOSE INVENTORY RX: correlated=" + snapshot.correlated()
+                            + " entries=" + snapshot.entryCount()
+                            + "; names logged=false.");
+                } catch (IllegalArgumentException invalid) {
+                    journal.append("DESKTOP SYSDIAGNOSE INVENTORY rejected; names logged=false.");
+                }
+                return;
+            }
+            if (text.startsWith(BridgeCommandCodec.STATUS_PREFIX)) {
+                String encoded = text.substring(BridgeCommandCodec.STATUS_PREFIX.length());
+                byte[] frame = null;
+                try {
+                    if (encoded.isEmpty() || encoded.length() > 128) {
+                        throw new IllegalArgumentException("Invalid command status frame length");
+                    }
+                    frame = BridgeBase64.decode(encoded, BridgeBase64.NO_WRAP);
+                    BridgeCommandCodec.Status status = BridgeCommandCodec.decodeStatus(frame);
+                    String wireJson = "DESKTOP_OPERATION_STATUS_V1:{\"requestId\":\""
+                            + status.id().toString()
+                            + "\",\"status\":\""
+                            + status.stage().name()
+                            + "\"}";
+                    writeUtf8Line(wireJson);
+                    previous.flush();
+                    journal.append("DESKTOP OPERATION STATUS: stage=" + status.stage().name()
+                            + "; requestId logged=false.");
+                } catch (IllegalArgumentException invalid) {
+                    journal.append("DESKTOP OPERATION STATUS rejected; payload logged=false.");
+                } finally {
+                    if (frame != null) Arrays.fill(frame, (byte) 0);
+                }
+                return;
+            }
+            if (text.startsWith(BridgeApplicationEventCodec.PREFIX)) {
+                var projected = projector.project(
+                        text.substring(BridgeApplicationEventCodec.PREFIX.length()),
+                        System.currentTimeMillis());
+                for (String wireLine : projected.wireLines()) {
+                    writeUtf8Line(wireLine);
+                }
+                previous.flush();
+                journal.append(projected.logSummary());
+                return;
+            }
             int preview = text.indexOf(" bodyPreview=");
             String visible = preview < 0 ? text : text.substring(0, preview) + "; body logged=false.";
-            // System.out's Windows console encoding can differ from UTF-8.
-            // Rust's event pipe has one explicit UTF-8 wire format.
-            previous.write((visible + "\n").getBytes(StandardCharsets.UTF_8));
+            writeUtf8Line(visible);
             previous.flush();
             journal.append(visible);
             return;
@@ -79,15 +183,15 @@ final class LinuxProtocolOutput implements AutoCloseable {
                 try {
                     secrets.store("pairing.sealed", decoded);
                     secrets.publishPair(parsed);
-                    previous.println("LINUX_PAIR_ID_V1:" + OperationalSessionPolicy.pairingId(parsed));
-                    previous.println("LINUX_RECORD_STATE_V1:" + parsed.state());
+                    writeUtf8Line("LINUX_PAIR_ID_V1:" + OperationalSessionPolicy.pairingId(parsed));
+                    writeUtf8Line("LINUX_RECORD_STATE_V1:" + parsed.state());
                 } finally { parsed.destroy(); }
             }
             // store() has already performed fsync and authenticated readback.
             acknowledgments.offer(true);
         } catch (Exception failure) {
             acknowledgments.offer(false);
-            previous.println("LINUX_SECRET_STORE_FAILED");
+            writeUtf8Line("LINUX_SECRET_STORE_FAILED");
         } finally {
             if (decoded != null) Arrays.fill(decoded, (byte) 0);
             previous.flush();

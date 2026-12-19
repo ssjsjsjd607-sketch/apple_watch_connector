@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import '../l10n/strings.dart';
 import '../models/watch_face.dart';
@@ -70,7 +69,6 @@ class FaceLibraryController extends ChangeNotifier {
         }
         _changed();
       }
-      await fetchRemoteCatalog();
     } catch (_) {}
   }
 

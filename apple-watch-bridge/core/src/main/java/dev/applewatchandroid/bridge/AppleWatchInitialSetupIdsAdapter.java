@@ -64,6 +64,11 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
     private final WatchSetupMetadataCodec.ExtendedMetadata metadata;
     private final int effectiveRemoteMaxPairingVersion;
     private final String restoredProductType;
+    private final boolean legacyS3DeferredProduct;
+    void useProfile(CompanionProtocolProfile selected) {
+        if (started) throw new IllegalStateException("Initial setup profile is frozen");
+        coordinator.useProfile(selected);
+    }
 
     private boolean started;
     private boolean closed;
@@ -94,18 +99,37 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
         this.effectiveRemoteMaxPairingVersion =
                 effectiveRemoteMaxPairingVersion;
         restoredProductType = null;
+        legacyS3DeferredProduct = false;
     }
 
     /** Restored pair identity comes from sealed storage, version from the current authenticated Hello. */
     AppleWatchInitialSetupIdsAdapter(long generation, String storedProductType, int observedPairingVersion) {
+        this(generation, storedProductType, observedPairingVersion, false);
+    }
+
+    static AppleWatchInitialSetupIdsAdapter forLegacyS3(
+            long generation,
+            String storedProductType,
+            int observedPairingVersion) {
+        return new AppleWatchInitialSetupIdsAdapter(generation, storedProductType, observedPairingVersion, true);
+    }
+
+    private AppleWatchInitialSetupIdsAdapter(
+            long generation,
+            String storedProductType,
+            int observedPairingVersion,
+            boolean allowDeferredProduct) {
         if (generation <= 0) {
             throw new IllegalArgumentException("Pairing generation must be positive");
         }
-        new WatchPairingIdentity(storedProductType);
+        if (storedProductType != null || !allowDeferredProduct) {
+            new WatchPairingIdentity(storedProductType);
+        }
         this.generation = generation;
         identifier = null;
         metadata = null;
         restoredProductType = storedProductType;
+        legacyS3DeferredProduct = allowDeferredProduct && storedProductType == null;
         effectiveRemoteMaxPairingVersion = observedPairingVersion;
     }
 
@@ -116,10 +140,13 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
         started = true;
 
         requireOnly(
-                restoredProductType == null
+                restoredProductType == null && !legacyS3DeferredProduct
                         ? coordinator.beginGeneration(generation, identifier, metadata)
-                        : coordinator.beginRestoredGeneration(generation, restoredProductType,
-                                effectiveRemoteMaxPairingVersion),
+                        : (legacyS3DeferredProduct
+                                ? coordinator.beginRestoredLegacyS3Generation(
+                                        generation, null, effectiveRemoteMaxPairingVersion)
+                                : coordinator.beginRestoredGeneration(
+                                        generation, restoredProductType, effectiveRemoteMaxPairingVersion)),
                 AppleWatchSetupCoordinator.ActionType
                         .START_NETWORK_RELAY_AUTH);
         requireEmpty(
@@ -175,8 +202,9 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
      */
     synchronized List<Action> onPhoneCheckAcknowledged() {
         requireStarted();
-        if (snapshotSent
-                || coordinator.snapshot().transportCompletionIssued) {
+        // The Watch can deliver its own properties before it ACKs Check. That
+        // completes our side of the transport, but the Watch still needs ours.
+        if (snapshotSent) {
             return List.of();
         }
         snapshotSent = true;
@@ -229,7 +257,7 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
         if (sequence < 0 || sequence > 0xffff_ffffL) {
             throw new IllegalArgumentException("Invalid initial-setup sequence");
         }
-        if (type == ActionType.SEND_COMPATIBILITY_STATE && !snapshotSent) {
+        if (type == ActionType.SEND_COMPATIBILITY_STATE && !snapshotSent && phoneCheckSequence == null) {
             phoneCheckSequence = sequence;
         } else if (type == ActionType.SEND_PHONE_FULL_SNAPSHOT) {
             phoneSnapshotSequence = sequence;
@@ -952,6 +980,10 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
 
         NanoRegistryClassDCodec.PairingModeRequest
                 compatibilityMessage() {
+            return compatibilityMessage(CompanionProtocolProfile.IOS_26_6);
+        }
+
+        NanoRegistryClassDCodec.PairingModeRequest compatibilityMessage(CompanionProtocolProfile profile) {
             if (type
                     != ActionType.SEND_COMPATIBILITY_STATE
                     || compatibilityState == null
@@ -961,14 +993,18 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
             }
             return NanoRegistryClassDCodec
                     .PairingModeRequest
-                    .modernIos26_6(
+                    .forProfile(
                             compatibilityState,
-                            runtimeWatchPairingVersion);
+                            runtimeWatchPairingVersion, profile);
         }
 
         NanoRegistryPropertyCodec.PropertiesChanged phoneFullSnapshot(
                 long unixMilliseconds,
                 byte[] bluetoothMacAddress) {
+            return phoneFullSnapshot(unixMilliseconds, bluetoothMacAddress, CompanionProtocolProfile.IOS_26_6);
+        }
+        NanoRegistryPropertyCodec.PropertiesChanged phoneFullSnapshot(long unixMilliseconds,
+                byte[] bluetoothMacAddress, CompanionProtocolProfile profile) {
             if (type
                     != ActionType.SEND_PHONE_FULL_SNAPSHOT) {
                 throw new IllegalStateException(
@@ -978,7 +1014,7 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
                     bluetoothMacAddress);
             return PhonePropertySnapshot26_6.fullSnapshot(
                     companionPropertyValues(
-                            bluetoothMacAddress),
+                            bluetoothMacAddress, profile),
                     PhonePropertySnapshot26_6
                             .bornOnFromUnixMilliseconds(
                                     unixMilliseconds));
@@ -991,27 +1027,38 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
          */
         static NanoRegistryPropertyCodec.PropertyResponse livePhonePropertyResponse(
                 byte[] bluetoothMacAddress) {
+            return livePhonePropertyResponse(bluetoothMacAddress, CompanionProtocolProfile.IOS_26_6);
+        }
+        static NanoRegistryPropertyCodec.PropertyResponse livePhonePropertyResponse(
+                byte[] bluetoothMacAddress, CompanionProtocolProfile profile) {
             BluetoothLocalIdentity.requireStaticRandomAddress(
                     bluetoothMacAddress);
             return PhonePropertySnapshot26_6.propertyResponse(
                     companionPropertyValues(
-                            bluetoothMacAddress));
+                            bluetoothMacAddress, profile));
         }
 
         static NanoRegistryPropertyCodec.PropertiesChanged livePhoneFullSnapshot(
                 long unixMilliseconds,
                 byte[] bluetoothMacAddress) {
+            return livePhoneFullSnapshot(unixMilliseconds, bluetoothMacAddress, CompanionProtocolProfile.IOS_26_6);
+        }
+        static NanoRegistryPropertyCodec.PropertiesChanged livePhoneFullSnapshot(long unixMilliseconds,
+                byte[] bluetoothMacAddress, CompanionProtocolProfile profile) {
             BluetoothLocalIdentity.requireStaticRandomAddress(
                     bluetoothMacAddress);
             return PhonePropertySnapshot26_6.fullSnapshot(
                     companionPropertyValues(
-                            bluetoothMacAddress),
+                            bluetoothMacAddress, profile),
                     PhonePropertySnapshot26_6.bornOnFromUnixMilliseconds(
                             unixMilliseconds));
         }
 
         NanoRegistryPropertyCodec.PropertyResponse propertyResponse(
                 byte[] bluetoothMacAddress) {
+            return propertyResponse(bluetoothMacAddress, CompanionProtocolProfile.IOS_26_6);
+        }
+        NanoRegistryPropertyCodec.PropertyResponse propertyResponse(byte[] bluetoothMacAddress, CompanionProtocolProfile profile) {
             if (type
                     != ActionType.SEND_PHONE_PROPERTY_RESPONSE
                     || outgoingResponseIdentifier == null
@@ -1023,7 +1070,7 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
                     bluetoothMacAddress);
             return PhonePropertySnapshot26_6.propertyResponse(
                     companionPropertyValues(
-                            bluetoothMacAddress));
+                            bluetoothMacAddress, profile));
         }
 
         NanoRegistryPropertyCodec.PropertyRequest propertyRequest() {
@@ -1036,19 +1083,35 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
         }
     }
 
+    static String formatBluetoothMacAddress(byte[] hciLittleEndianAddress) {
+        BluetoothLocalIdentity.requireStaticRandomAddress(hciLittleEndianAddress);
+        return String.format(
+                java.util.Locale.ROOT,
+                "%02x:%02x:%02x:%02x:%02x:%02x",
+                hciLittleEndianAddress[5] & 0xff,
+                hciLittleEndianAddress[4] & 0xff,
+                hciLittleEndianAddress[3] & 0xff,
+                hciLittleEndianAddress[2] & 0xff,
+                hciLittleEndianAddress[1] & 0xff,
+                hciLittleEndianAddress[0] & 0xff);
+    }
+
     private static Map<String, NanoRegistryPropertyCodec.PropertyValue>
             companionPropertyValues(
-                    byte[] bluetoothMacAddress) {
+                    byte[] bluetoothMacAddress, CompanionProtocolProfile profile) {
         Map<String, NanoRegistryPropertyCodec.PropertyValue> props =
                 new HashMap<>();
+        // iOS publishes bluetoothMACAddress as a lowercase big-endian NSString ("aa:bb:cc:dd:ee:ff").
+        // Sending raw NSData crashes watchOS NanoBluetoothSettings with
+        // -[_NSInlineData lowercaseString]: unrecognized selector.
         props.put(
                 "bluetoothMACAddress",
-                NanoRegistryPropertyCodec.PropertyValue.data(
-                        bluetoothMacAddress));
+                NanoRegistryPropertyCodec.PropertyValue.string(
+                        formatBluetoothMacAddress(bluetoothMacAddress)));
         props.put(
                 PRODUCT_TYPE,
                 NanoRegistryPropertyCodec.PropertyValue.string(
-                        IosCompanionProfile26_6.MODEL));
+                        profile.model));
         props.put(
                 "localizedModel",
                 NanoRegistryPropertyCodec.PropertyValue.string(
@@ -1056,11 +1119,11 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
         props.put(
                 "hwModelStr",
                 NanoRegistryPropertyCodec.PropertyValue.string(
-                        IosCompanionProfile26_6.HW_MODEL_STRING));
+                        profile.hwModel));
         props.put(
                 "marketingProductName",
                 NanoRegistryPropertyCodec.PropertyValue.string(
-                        IosCompanionProfile26_6.MARKETING_PRODUCT_NAME));
+                        profile.marketingName));
         props.put(
                 "class",
                 NanoRegistryPropertyCodec.PropertyValue.string(
@@ -1072,7 +1135,7 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
         props.put(
                 "marketingVersion",
                 NanoRegistryPropertyCodec.PropertyValue.string(
-                        IosCompanionProfile26_6.PRODUCT_VERSION));
+                        profile.version));
         props.put(
                 "buildString",
                 NanoRegistryPropertyCodec.PropertyValue.number(
@@ -1098,7 +1161,7 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
                 "chipID",
                 NanoRegistryPropertyCodec.PropertyValue.number(
                         NanoRegistryPropertyCodec.NumberValue.ofInt64(
-                                IosCompanionProfile26_6.CHIP_ID,
+                                profile.chipId,
                                 true)));
         props.put(
                 "screenScale",
@@ -1159,7 +1222,7 @@ final class AppleWatchInitialSetupIdsAdapter implements AutoCloseable {
         props.put(
                 CAPABILITIES,
                 NanoRegistryUuidSetCodec.encode(
-                        IosCompanionProfile26_6.PHONE_CAPABILITY_UUIDS));
+                        profile.capabilities()));
         return props;
     }
 

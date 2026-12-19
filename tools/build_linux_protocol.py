@@ -39,6 +39,24 @@ def verify_runtime_jar(path, windows=False):
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
+
+def git_revision():
+    if not (ROOT / ".git").exists():
+        return "unknown"
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "--short=12", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    rev = (getattr(result, "stdout", None) or "").strip()
+    if 7 <= len(rev) <= 40 and all(ch in "0123456789abcdefABCDEF" for ch in rev):
+        return rev.lower()
+    return "unknown"
+
 def build(destination, dependencies, run_tests=False, windows=False):
     destination = destination.absolute()
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -73,17 +91,24 @@ def build(destination, dependencies, run_tests=False, windows=False):
                 raise ValueError("Dependency name collides with protocol worker")
             shutil.copy2(dependency, runtime / dependency.name)
         if run_tests:
-            tests = sorted((ROOT / ("windows-watch-host/test" if windows else "linux-watch-host/test")).rglob("*.java"))
+            test_root = ROOT / ("windows-watch-host/test" if windows else "linux-watch-host/test")
+            test_sources = sorted(test_root.rglob("*.java"))
+            test_runners = [path for path in test_sources if path.stem.endswith("Test")]
+            if not test_runners:
+                raise ValueError("No *Test.java runners found under " + str(test_root))
             test_classes = stage / "tests"
             test_classes.mkdir()
             test_classpath = str(jar) + os.pathsep + classpath
-            subprocess.run(["javac", "--release", "17", "-cp", test_classpath, "-d", str(test_classes),
-                            *map(str, tests)], check=True)
-            for test in tests:
-                subprocess.run(["java", "-Dwatch.test.helper=" + str(ROOT / "target/x86_64-pc-windows-msvc/release/watch-windows-hci.exe"), "-cp", str(test_classes) + os.pathsep + test_classpath,
+            subprocess.run(["javac", "--release", "17", "-encoding", "UTF-8", "-cp", test_classpath,
+                            "-d", str(test_classes), *map(str, test_sources)], check=True)
+            java_opts = (["-Dwatch.test.helper=" + str(ROOT / "target/x86_64-pc-windows-msvc/release/watch-windows-hci.exe")]
+                         if windows else [])
+            for test in test_runners:
+                subprocess.run(["java", *java_opts, "-cp", str(test_classes) + os.pathsep + test_classpath,
                                 "dev.applewatchandroid.bridge." + test.stem], check=True)
         manifest = {
             "schema": 1, "javaRelease": 17,
+            "gitRev": git_revision(),
             "sourceRoots": list(roots),
             "sources": {str(path.relative_to(ROOT)): digest(path) for path in sources},
             "artifacts": {path.name: digest(path) for path in sorted(runtime.glob("*.jar"))},

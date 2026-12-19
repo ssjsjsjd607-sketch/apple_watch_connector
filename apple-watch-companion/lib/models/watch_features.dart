@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// Implemented service groups, declared by the backend independently of connection readiness.
 final class WatchFeatures {
   final bool known;
@@ -18,8 +20,34 @@ final class WatchFeatures {
   bool get telemetry => supports('telemetry');
   bool get phoneFind => supports('phoneFind');
   bool get notifications => supports('notificationRelay');
+  bool get watchNotifications => supports('watchNotifications');
+  bool get softwareUpdates => supports('softwareUpdates');
   bool get health => supports('health');
   bool get appManagement => supports('appManagement');
+  bool get phoneServices => supports('phoneServices');
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WatchFeatures &&
+          known == other.known &&
+          setEquals(_available, other._available);
+
+  @override
+  int get hashCode => Object.hash(known, Object.hashAllUnordered(_available));
+
+  bool supportsCommand(String method, [Map<String, dynamic>? arguments]) {
+    if (!known) return true;
+    if (method == 'setNotificationRelay' &&
+        arguments?['mode'] == 'watchNotificationSetting') {
+      return supports('notificationRelay') || supports('watchSettings');
+    }
+    if (method == 'sendNotification' || method == 'notificationDiagnostics') {
+      return supports('notificationRelay') || supports('watchNotifications');
+    }
+    final feature = featureForCommand(method);
+    return feature == null || supports(feature);
+  }
 
   static String? featureForCommand(String method) => switch (method) {
     'setActiveFace' ||
@@ -37,8 +65,50 @@ final class WatchFeatures {
     'setNativePigmentVisibility' ||
     'setNativeMonogram' => 'nativeFaces',
     'setWatchSetting' => 'watchSettings',
+    'refreshWatchState' => 'telemetry',
+    'pullHealth' ||
+    'backfillHealthHistory' ||
+    'startLiveHeartRate' ||
+    'stopLiveHeartRate' ||
+    'triggerHeartRateMeasurement' => 'health',
+    'querySoftwareUpdate' ||
+    'checkSoftwareUpdate' ||
+    'downloadSoftwareUpdate' ||
+    'installSoftwareUpdate' ||
+    'acceptSoftwareUpdateTerms' ||
+    'readSoftwareUpdateTerms' => 'softwareUpdates',
+    'pingWatch' ||
+    'rebootWatch' ||
+    'listWatchSysdiagnose' ||
+    'collectWatchSysdiagnose' ||
+    'clockTimerAction' ||
+    'clockAlarmAction' => null,
     'stopPhonePing' || 'requestPhoneFlashPermission' => 'phoneFind',
-    'sendNotification' => 'notificationRelay',
+    'sendNotification' ||
+    'setNotificationRelay' ||
+    'listNotificationApps' ||
+    'getNotificationAppIcons' ||
+    'notificationDiagnostics' ||
+    'retryPendingNotifications' ||
+    'requestNotificationAccess' => 'notificationRelay',
+    'getCallsStatus' ||
+    'setCallsEnabled' ||
+    'getContactsStatus' ||
+    'setContactsEnabled' ||
+    'syncContacts' ||
+    'requestContactsPermission' ||
+    'getCallHistoryStatus' ||
+    'setCallHistoryEnabled' ||
+    'syncCallHistory' ||
+    'requestCallHistoryPermission' ||
+    'getSmsStatus' ||
+    'setSmsSyncEnabled' ||
+    'setSmsSendEnabled' ||
+    'setSmsReceivingNumber' ||
+    'syncSms' ||
+    'requestSmsPermission' ||
+    'requestSmsSendPermission' ||
+    'requestCallPhonePermission' => 'phoneServices',
     _ => null,
   };
 }

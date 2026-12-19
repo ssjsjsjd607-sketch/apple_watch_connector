@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import '../l10n/strings.dart';
+import '../models/pairing_strategy.dart';
 import '../models/watch_connection_state.dart';
 import '../providers/watch_connection_provider.dart';
 import '../theme/ios_colors.dart';
@@ -73,16 +74,50 @@ class _WatchSetupPanelState extends State<WatchSetupPanel> {
     values.clear();
   }
 
+  String _discoveredWatchMeta(DiscoveredWatch watch) {
+    final parts = <String>[
+      if (watch.productType.isNotEmpty &&
+          watch.productType != watch.effectiveName)
+        watch.productType,
+      if (watch.watchOs.isNotEmpty)
+        watch.watchOs.toLowerCase().startsWith('watchos')
+            ? watch.watchOs
+            : 'watchOS ${watch.watchOs}',
+      '${watch.rssi} dBm',
+    ];
+    return parts.join(' • ');
+  }
+
+  BoxDecoration _inputDecoration() => BoxDecoration(
+    color: IosColors.tertiarySystemBackground,
+    borderRadius: BorderRadius.circular(12),
+    border: Border.all(color: IosColors.separator, width: 0.5),
+  );
+
   @override
   Widget build(BuildContext context) {
     final provider = widget.connection,
         state = provider.state,
-        s = Strings.current;
+        s = Strings.of(context);
+    final activeLegacyStrategy =
+        !state.operationalEligible &&
+            state.pairingStrategy != null &&
+            state.pairingStrategy! < 4
+        ? state.pairingStrategy
+        : null;
+    final selectedParts = <String>[
+      if (state.discoveredProductType.isNotEmpty) state.discoveredProductType,
+      if (state.discoveredWatchOs.isNotEmpty)
+        state.discoveredWatchOs.toLowerCase().startsWith('watchos')
+            ? state.discoveredWatchOs
+            : 'watchOS ${state.discoveredWatchOs}',
+    ];
     return Container(
       padding: const EdgeInsets.all(CompanionSpacing.cardInset),
       decoration: BoxDecoration(
         color: IosColors.secondaryGroupedBackground,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: IosColors.separator, width: 0.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -98,23 +133,38 @@ class _WatchSetupPanelState extends State<WatchSetupPanel> {
                 child: Text(
                   setupProgressLabel(state),
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 17,
                     fontWeight: FontWeight.w600,
+                    letterSpacing: -0.41,
                     color: IosColors.label,
                   ),
                 ),
               ),
             ],
           ),
-          if (state.discoveredProductType.isNotEmpty)
+          if (selectedParts.isNotEmpty || activeLegacyStrategy != null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                '${state.discoveredProductType} • watchOS ${state.discoveredWatchOs}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: IosColors.secondaryLabel,
-                ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (selectedParts.isNotEmpty)
+                    Text(
+                      selectedParts.join(' • '),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: IosColors.secondaryLabel,
+                      ),
+                    ),
+                  if (activeLegacyStrategy != null)
+                    _LegacyStrategyPill(
+                      label: s.legacyStrategyBadge(
+                        PairingStrategyInfo.badgeFor(activeLegacyStrategy),
+                      ),
+                    ),
+                ],
               ),
             ),
           if (state.setupPhase == 'DISCOVERING') ...[
@@ -130,21 +180,49 @@ class _WatchSetupPanelState extends State<WatchSetupPanel> {
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: CupertinoButton.filled(
+                  borderRadius: BorderRadius.circular(12),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 16,
+                  ),
                   onPressed: provider.sending
                       ? null
                       : () => provider.selectWatch(watch.token),
                   child: Column(
                     children: [
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            watch.effectiveName,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (watch.isLegacy)
+                            _LegacyStrategyPill(
+                              label: s.legacyStrategyBadge(watch.strategyBadge),
+                              onFilledButton: true,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
                       Text(
-                        WatchConnectionState.nameForProduct(watch.productType),
+                        _discoveredWatchMeta(watch),
+                        style: const TextStyle(fontSize: 12),
                       ),
                       Text(
-                        '${watch.productType} • watchOS ${watch.watchOs} • ${watch.rssi} dBm',
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      Text(
-                        watch.token.substring(0, 8),
-                        style: const TextStyle(fontSize: 11),
+                        watch.token.length <= 8
+                            ? watch.token
+                            : watch.token.substring(0, 8),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ],
                   ),
@@ -155,13 +233,26 @@ class _WatchSetupPanelState extends State<WatchSetupPanel> {
             const SizedBox(height: 16),
             CupertinoTextField(
               controller: _pin,
-              placeholder: '••••••',
-              obscureText: true,
+              placeholder: '000000',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: IosColors.label,
+                fontSize: 24,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 6,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+              placeholderStyle: const TextStyle(
+                color: IosColors.tertiaryLabel,
+                fontSize: 24,
+                letterSpacing: 6,
+              ),
+              decoration: _inputDecoration(),
               keyboardType: TextInputType.number,
               maxLength: 6,
               autofillHints: const [],
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) {
                 if (_pin.text.length == 6 && !provider.sending) _submitPin();
@@ -169,10 +260,19 @@ class _WatchSetupPanelState extends State<WatchSetupPanel> {
             ),
             const SizedBox(height: 12),
             CupertinoButton.filled(
+              borderRadius: BorderRadius.circular(12),
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
               onPressed: _pin.text.length == 6 && !provider.sending
                   ? _submitPin
                   : null,
-              child: Text(s.sendWatchPin),
+              child: Text(
+                s.sendWatchPin,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.41,
+                ),
+              ),
             ),
           ],
           if (state.challengeId != null) ...[
@@ -182,6 +282,7 @@ class _WatchSetupPanelState extends State<WatchSetupPanel> {
               style: const TextStyle(
                 color: IosColors.secondaryLabel,
                 fontSize: 14,
+                height: 1.38,
               ),
             ),
             if (_credentials.isNotEmpty) ...[
@@ -200,7 +301,23 @@ class _WatchSetupPanelState extends State<WatchSetupPanel> {
                     controller: field.value,
                     placeholder: field.key == 'login'
                         ? s.appleAccount
+                        : field.key == 'password'
+                        ? switch (s.localeName.toLowerCase()) {
+                            final l when l.startsWith('ru') => 'Пароль',
+                            final l when l.startsWith('zh') => '密码',
+                            final l when l.startsWith('ko') => '암호',
+                            _ => 'Password',
+                          }
                         : field.key,
+                    style: const TextStyle(
+                      color: IosColors.label,
+                      fontSize: 16,
+                    ),
+                    placeholderStyle: const TextStyle(
+                      color: IosColors.secondaryLabel,
+                      fontSize: 16,
+                    ),
+                    decoration: _inputDecoration(),
                     obscureText: field.key != 'login',
                     autocorrect: false,
                     enableSuggestions: false,
@@ -210,8 +327,10 @@ class _WatchSetupPanelState extends State<WatchSetupPanel> {
                   ),
                 ),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             CupertinoButton.filled(
+              borderRadius: BorderRadius.circular(12),
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
               onPressed:
                   provider.sending ||
                       _credentials.values.any((field) => field.text.isEmpty)
@@ -219,6 +338,11 @@ class _WatchSetupPanelState extends State<WatchSetupPanel> {
                   : () => _respond(_credentials.isEmpty ? 'retry' : 'submit'),
               child: Text(
                 _credentials.isEmpty ? s.retryActivation : s.submitActivation,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.41,
+                ),
               ),
             ),
             CupertinoButton(
@@ -227,6 +351,36 @@ class _WatchSetupPanelState extends State<WatchSetupPanel> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _LegacyStrategyPill extends StatelessWidget {
+  final String label;
+  final bool onFilledButton;
+
+  const _LegacyStrategyPill({required this.label, this.onFilledButton = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: onFilledButton
+            ? CupertinoColors.black.withValues(alpha: 0.25)
+            : IosColors.systemOrange.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: onFilledButton
+              ? CupertinoColors.white
+              : IosColors.systemOrange,
+        ),
       ),
     );
   }

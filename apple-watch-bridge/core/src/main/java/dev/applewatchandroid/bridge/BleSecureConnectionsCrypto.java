@@ -26,12 +26,12 @@ import java.util.Arrays;
  * accepted or returned here are little-endian, matching the SMP packets and
  * Android's native stack. Secret values are never converted to text.</p>
  */
-final class BleSecureConnectionsCrypto {
-    static final int AES_VALUE_LENGTH = 16;
-    static final int P256_VALUE_LENGTH = 32;
-    static final int PUBLIC_KEY_LENGTH = 64;
-    static final int DEVICE_ADDRESS_LENGTH = 7;
-    static final int IO_CAPABILITY_LENGTH = 3;
+public final class BleSecureConnectionsCrypto {
+    public static final int AES_VALUE_LENGTH = 16;
+    public static final int P256_VALUE_LENGTH = 32;
+    public static final int PUBLIC_KEY_LENGTH = 64;
+    public static final int DEVICE_ADDRESS_LENGTH = 7;
+    public static final int IO_CAPABILITY_LENGTH = 3;
 
     private static final byte[] F5_SALT_BIG_ENDIAN = new byte[]{
             0x6c, (byte) 0x88, (byte) 0x83, (byte) 0x91,
@@ -59,7 +59,7 @@ final class BleSecureConnectionsCrypto {
      * Bluetooth Core f4(U, V, X, Z), with every multi-octet input and the
      * result represented in SMP little-endian order.
      */
-    static byte[] f4(
+    public static byte[] f4(
             byte[] uLittleEndian,
             byte[] vLittleEndian,
             byte[] xLittleEndian,
@@ -125,7 +125,7 @@ final class BleSecureConnectionsCrypto {
      * Bluetooth Core f5(W, N1, N2, A1, A2). Inputs and both outputs use SMP
      * little-endian order.
      */
-    static F5Result f5(
+    public static F5Result f5(
             byte[] dhKeyLittleEndian,
             byte[] n1LittleEndian,
             byte[] n2LittleEndian,
@@ -225,7 +225,7 @@ final class BleSecureConnectionsCrypto {
      * Bluetooth Core f6(W, N1, N2, R, IOcap, A1, A2), in SMP
      * little-endian order.
      */
-    static byte[] f6(
+    public static byte[] f6(
             byte[] macKeyLittleEndian,
             byte[] n1LittleEndian,
             byte[] n2LittleEndian,
@@ -324,7 +324,190 @@ final class BleSecureConnectionsCrypto {
         }
     }
 
-    static LocalOobMaterial generateLocalOob(
+    /**
+     * Bluetooth Core Vol 3 Part H Section 2.2.9 {@code g2(U, V, X, Y) = AES-CMAC_X(U || V || Y) mod 2^32},
+     * accepting SMP little-endian wire inputs and returning the unsigned 32-bit integer value.
+     */
+    public static long g2(
+            byte[] uLittleEndian,
+            byte[] vLittleEndian,
+            byte[] xLittleEndian,
+            byte[] yLittleEndian) {
+        requireLength("g2 U", uLittleEndian, P256_VALUE_LENGTH);
+        requireLength("g2 V", vLittleEndian, P256_VALUE_LENGTH);
+        requireLength("g2 X", xLittleEndian, AES_VALUE_LENGTH);
+        requireLength("g2 Y", yLittleEndian, AES_VALUE_LENGTH);
+
+        byte[] keyBigEndian = reverseCopy(xLittleEndian);
+        byte[] uBigEndian = reverseCopy(uLittleEndian);
+        byte[] vBigEndian = reverseCopy(vLittleEndian);
+        byte[] yBigEndian = reverseCopy(yLittleEndian);
+        byte[] messageBigEndian = new byte[P256_VALUE_LENGTH * 2 + AES_VALUE_LENGTH];
+        byte[] macBigEndian = new byte[AES_VALUE_LENGTH];
+        try {
+            int offset = copy(uBigEndian, messageBigEndian, 0);
+            offset = copy(vBigEndian, messageBigEndian, offset);
+            copy(yBigEndian, messageBigEndian, offset);
+            calculateCmacBigEndian(keyBigEndian, messageBigEndian, macBigEndian);
+            return ((long) (macBigEndian[12] & 0xff) << 24)
+                    | ((long) (macBigEndian[13] & 0xff) << 16)
+                    | ((long) (macBigEndian[14] & 0xff) << 8)
+                    | (long) (macBigEndian[15] & 0xff);
+        } finally {
+            wipe(keyBigEndian);
+            wipe(uBigEndian);
+            wipe(vBigEndian);
+            wipe(yBigEndian);
+            wipe(messageBigEndian);
+            wipe(macBigEndian);
+        }
+    }
+
+    /**
+     * Derives the 6-digit LE Secure Connections Numeric Comparison value
+     * ({@code g2(U, V, X, Y) mod 1_000_000}).
+     */
+    public static int g2NumericComparison(
+            byte[] uLittleEndian,
+            byte[] vLittleEndian,
+            byte[] xLittleEndian,
+            byte[] yLittleEndian) {
+        return (int) (g2(uLittleEndian, vLittleEndian, xLittleEndian, yLittleEndian) % 1_000_000L);
+    }
+
+    /**
+     * Derives the 128-bit {@code ra}/{@code rb} value for Bluetooth Core LE SC Passkey Entry
+     * (Vol 3 Part H Section 2.3.5.6.3) in SMP little-endian wire order.
+     */
+    public static byte[] passkeyToR128LittleEndian(int passkey) {
+        if (passkey < 0 || passkey > 999_999) {
+            throw new IllegalArgumentException("BLE SMP passkey must be in 0..999999");
+        }
+        byte[] r = new byte[AES_VALUE_LENGTH];
+        r[0] = (byte) (passkey & 0xff);
+        r[1] = (byte) ((passkey >>> 8) & 0xff);
+        r[2] = (byte) ((passkey >>> 16) & 0xff);
+        return r;
+    }
+
+    /**
+     * Returns the single-byte round parameter {@code z = 0x80 | bit_i(passkey)} for round
+     * {@code 0 <= round < 20} of Bluetooth Core LE SC Passkey Entry.
+     */
+    public static int passkeyRoundZ(int passkey, int round) {
+        if (passkey < 0 || passkey > 999_999) {
+            throw new IllegalArgumentException("BLE SMP passkey must be in 0..999999");
+        }
+        if (round < 0 || round >= 20) {
+            throw new IllegalArgumentException("BLE SMP passkey round must be in 0..19");
+        }
+        return 0x80 | ((passkey >>> round) & 1);
+    }
+
+    /**
+     * Bluetooth Core Vol 3 Part H Section 2.2.3 confirm value generation function {@code c1(k, r, preq, pres, iat, ia, rat, ra)}
+     * for LE Legacy Pairing (SC = 0), with all multi-octet inputs and output in SMP little-endian order.
+     */
+    public static byte[] legacyC1(
+            byte[] tkLittleEndian,
+            byte[] rLittleEndian,
+            byte[] preqLittleEndian,
+            byte[] presLittleEndian,
+            int iat,
+            byte[] iaLittleEndian,
+            int rat,
+            byte[] raLittleEndian) {
+        requireLength("c1 TK", tkLittleEndian, AES_VALUE_LENGTH);
+        requireLength("c1 r", rLittleEndian, AES_VALUE_LENGTH);
+        requireLength("c1 preq", preqLittleEndian, 7);
+        requireLength("c1 pres", presLittleEndian, 7);
+        requireLength("c1 ia", iaLittleEndian, 6);
+        requireLength("c1 ra", raLittleEndian, 6);
+        if ((iat != 0 && iat != 1) || (rat != 0 && rat != 1)) {
+            throw new IllegalArgumentException("c1 address types must be 0 or 1");
+        }
+
+        byte[] kBe = reverseCopy(tkLittleEndian);
+        byte[] rBe = reverseCopy(rLittleEndian);
+        byte[] preqBe = reverseCopy(preqLittleEndian);
+        byte[] presBe = reverseCopy(presLittleEndian);
+        byte[] iaBe = reverseCopy(iaLittleEndian);
+        byte[] raBe = reverseCopy(raLittleEndian);
+        byte[] p1Be = new byte[AES_VALUE_LENGTH];
+        byte[] p2Be = new byte[AES_VALUE_LENGTH];
+        byte[] x1Be = new byte[AES_VALUE_LENGTH];
+        byte[] c1Be = new byte[AES_VALUE_LENGTH];
+        try {
+            // Core Spec Vol 3 Part H §2.2.3: p1 = pres || preq || rat' || iat' (MSB first)
+            System.arraycopy(presBe, 0, p1Be, 0, 7);
+            System.arraycopy(preqBe, 0, p1Be, 7, 7);
+            p1Be[14] = (byte) rat;
+            p1Be[15] = (byte) iat;
+
+            // Core Spec Vol 3 Part H §2.2.3: p2 = padding(4B 0) || ia || ra (MSB first)
+            System.arraycopy(iaBe, 0, p2Be, 4, 6);
+            System.arraycopy(raBe, 0, p2Be, 10, 6);
+
+            for (int i = 0; i < AES_VALUE_LENGTH; i++) {
+                x1Be[i] = (byte) (rBe[i] ^ p1Be[i]);
+            }
+            AESEngine aes = new AESEngine();
+            aes.init(true, new KeyParameter(kBe));
+            aes.processBlock(x1Be, 0, x1Be, 0);
+            for (int i = 0; i < AES_VALUE_LENGTH; i++) {
+                x1Be[i] ^= p2Be[i];
+            }
+            aes.processBlock(x1Be, 0, c1Be, 0);
+            return reverseCopy(c1Be);
+        } finally {
+            wipe(kBe);
+            wipe(rBe);
+            wipe(preqBe);
+            wipe(presBe);
+            wipe(iaBe);
+            wipe(raBe);
+            wipe(p1Be);
+            wipe(p2Be);
+            wipe(x1Be);
+            wipe(c1Be);
+        }
+    }
+
+    /**
+     * Bluetooth Core Vol 3 Part H Section 2.2.4 key generation function {@code s1(k, r1, r2)}
+     * for LE Legacy Pairing STK derivation, with all multi-octet inputs and output in SMP little-endian order.
+     */
+    public static byte[] legacyS1(
+            byte[] tkLittleEndian,
+            byte[] r1LittleEndian,
+            byte[] r2LittleEndian) {
+        requireLength("s1 TK", tkLittleEndian, AES_VALUE_LENGTH);
+        requireLength("s1 r1", r1LittleEndian, AES_VALUE_LENGTH);
+        requireLength("s1 r2", r2LittleEndian, AES_VALUE_LENGTH);
+
+        byte[] kBe = reverseCopy(tkLittleEndian);
+        byte[] r1LowBe = reverseCopy(Arrays.copyOfRange(r1LittleEndian, 0, 8));
+        byte[] r2LowBe = reverseCopy(Arrays.copyOfRange(r2LittleEndian, 0, 8));
+        byte[] rPrimeBe = new byte[AES_VALUE_LENGTH];
+        byte[] stkBe = new byte[AES_VALUE_LENGTH];
+        try {
+            // Core Spec Vol 3 Part H §2.2.4: r' = r1' || r2' where r1' = lower 64 bits of r1 MSB-first
+            System.arraycopy(r1LowBe, 0, rPrimeBe, 0, 8);
+            System.arraycopy(r2LowBe, 0, rPrimeBe, 8, 8);
+            AESEngine aes = new AESEngine();
+            aes.init(true, new KeyParameter(kBe));
+            aes.processBlock(rPrimeBe, 0, stkBe, 0);
+            return reverseCopy(stkBe);
+        } finally {
+            wipe(kBe);
+            wipe(r1LowBe);
+            wipe(r2LowBe);
+            wipe(rPrimeBe);
+            wipe(stkBe);
+        }
+    }
+
+    public static LocalOobMaterial generateLocalOob(
             SecureRandom random) {
         if (random == null) {
             throw new IllegalArgumentException(
@@ -377,7 +560,7 @@ final class BleSecureConnectionsCrypto {
         }
     }
 
-    static final class F5Result {
+    public static final class F5Result {
         private final byte[] macKey;
         private final byte[] longTermKey;
         private boolean destroyed;
@@ -389,17 +572,17 @@ final class BleSecureConnectionsCrypto {
             this.longTermKey = longTermKey.clone();
         }
 
-        byte[] macKey() {
+        public byte[] macKey() {
             requireLive();
             return macKey.clone();
         }
 
-        byte[] longTermKey() {
+        public byte[] longTermKey() {
             requireLive();
             return longTermKey.clone();
         }
 
-        void destroy() {
+        public void destroy() {
             if (destroyed) {
                 return;
             }
@@ -417,7 +600,7 @@ final class BleSecureConnectionsCrypto {
         }
     }
 
-    static final class LocalOobMaterial {
+    public static final class LocalOobMaterial {
         private final byte[] privateScalar;
         private final byte[] publicX;
         private final byte[] publicY;
@@ -439,7 +622,7 @@ final class BleSecureConnectionsCrypto {
                             confirmation);
         }
 
-        byte[] publicKeyForSmp() {
+        public byte[] publicKeyForSmp() {
             requireLive();
             byte[] output = new byte[PUBLIC_KEY_LENGTH];
             System.arraycopy(
@@ -457,12 +640,17 @@ final class BleSecureConnectionsCrypto {
             return output;
         }
 
-        byte[] appleOobData() {
+        public byte[] publicXLittleEndian() {
+            requireLive();
+            return publicX.clone();
+        }
+
+        public byte[] appleOobData() {
             requireLive();
             return appleOobData.serialize();
         }
 
-        byte[] calculateDhKey(
+        public byte[] calculateDhKey(
                 byte[] peerPublicKeyLittleEndian) {
             requireLive();
             requireLength(
@@ -518,7 +706,7 @@ final class BleSecureConnectionsCrypto {
             }
         }
 
-        void destroy() {
+        public void destroy() {
             if (destroyed) {
                 return;
             }
@@ -529,7 +717,7 @@ final class BleSecureConnectionsCrypto {
             destroyed = true;
         }
 
-        boolean isDestroyed() {
+        public boolean isDestroyed() {
             return destroyed;
         }
 
@@ -633,7 +821,7 @@ final class BleSecureConnectionsCrypto {
         }
     }
 
-    static boolean matchesRpa(byte[] address, byte[] irk) {
+    public static boolean matchesRpa(byte[] address, byte[] irk) {
         if (address == null || address.length != 6 || irk == null || irk.length != 16) {
             return false;
         }

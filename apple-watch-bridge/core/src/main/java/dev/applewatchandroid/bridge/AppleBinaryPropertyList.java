@@ -21,6 +21,13 @@ import java.util.Map;
  * must validate every class descriptor and graph edge they consume.</p>
  */
 final class AppleBinaryPropertyList {
+    /** Binary plist date measured in seconds since 2001-01-01 UTC. */
+    record CocoaDate(double secondsSince2001) {
+        CocoaDate {
+            if (!Double.isFinite(secondsSince2001)) throw new IllegalArgumentException("Invalid plist date");
+        }
+    }
+
     private static final byte[] HEADER =
             "bplist00".getBytes(
                     StandardCharsets.US_ASCII);
@@ -48,8 +55,15 @@ final class AppleBinaryPropertyList {
 
     static byte[] encode(
             Object root) {
-        return new Encoder().encode(
+        return new Encoder(MAX_LENGTH).encode(
                 root);
+    }
+
+    /** Explicit larger data-object budget; ordinary callers retain the default limit. */
+    static byte[] encodeBounded(Object root, int maximumLength) {
+        if (maximumLength <= 0 || maximumLength > 8 * 1024 * 1024)
+            throw new IllegalArgumentException("Invalid binary plist caller bound");
+        return new Encoder(maximumLength).encode(root);
     }
 
     /** Intent metadata contains unsigned 64-bit hashes encoded as 128-bit plist integers. */
@@ -182,6 +196,9 @@ final class AppleBinaryPropertyList {
     }
 
     private static final class Encoder {
+        private final int maximumLength;
+
+        private Encoder(int maximumLength) { this.maximumLength = maximumLength; }
         private final List<Node> nodes =
                 new ArrayList<>();
         private final IdentityHashMap<Object, Boolean> active =
@@ -193,9 +210,11 @@ final class AppleBinaryPropertyList {
                     addObject(
                             root,
                             0);
+            // Apple CoreFoundation CFBinaryPList requires referenceSize strictly
+            // wide enough for nodes.size() (e.g. 256 objects must use 2-byte refs).
             int referenceSize =
                     bytesRequired(
-                            nodes.size() - 1L);
+                            nodes.size());
             ByteArrayOutputStream output =
                     new ByteArrayOutputStream();
             output.writeBytes(
@@ -212,7 +231,7 @@ final class AppleBinaryPropertyList {
                                 index).encode(
                                 referenceSize));
                 requireEncodedLength(
-                        output.size());
+                        output.size(), maximumLength);
             }
 
             int offsetTableStart =
@@ -252,7 +271,7 @@ final class AppleBinaryPropertyList {
             byte[] result =
                     output.toByteArray();
             requireEncodedLength(
-                    result.length);
+                    result.length, maximumLength);
             return result;
         }
 
@@ -305,11 +324,15 @@ final class AppleBinaryPropertyList {
                         new ScalarNode(
                                 encodeReal(
                                         doubleValue));
+            } else if (value instanceof CocoaDate date) {
+                byte[] encoded = encodeReal(date.secondsSince2001());
+                encoded[0] = 0x33;
+                node = new ScalarNode(encoded);
             } else if (value instanceof byte[] dataValue) {
                 node =
                         new ScalarNode(
                                 encodeData(
-                                        dataValue));
+                                        dataValue, maximumLength));
             } else if (value instanceof Uid uid) {
                 node =
                         new ScalarNode(
@@ -571,6 +594,8 @@ final class AppleBinaryPropertyList {
                             parseReal(
                                     offset,
                                     marker);
+                } else if (marker == 0x33) {
+                    value = new CocoaDate(parseReal(offset, marker));
                 } else if (family == 0x40) {
                     Length length =
                             readLength(
@@ -993,13 +1018,13 @@ final class AppleBinaryPropertyList {
     }
 
     private static byte[] encodeData(
-            byte[] value) {
+            byte[] value, int maximumLength) {
         ByteArrayOutputStream output =
                 new ByteArrayOutputStream();
         writeCountMarker(
                 output,
                 0x40,
-                value.length);
+                value.length, maximumLength);
         output.writeBytes(
                 value);
         return output.toByteArray();
@@ -1051,8 +1076,13 @@ final class AppleBinaryPropertyList {
             ByteArrayOutputStream output,
             int family,
             int count) {
+        writeCountMarker(output, family, count, MAX_LENGTH);
+    }
+
+    private static void writeCountMarker(
+            ByteArrayOutputStream output, int family, int count, int maximumCount) {
         if (count < 0
-                || count > MAX_LENGTH) {
+                || count > maximumCount) {
             throw new IllegalArgumentException(
                     "Binary plist object count is invalid");
         }
@@ -1068,18 +1098,19 @@ final class AppleBinaryPropertyList {
                         count));
     }
 
-    private static int bytesRequired(
+    static int bytesRequired(
             long value) {
-        if (value < 0) {
+        if (value < 0
+                || value >= 0x1_0000_0000L) {
             return 8;
         }
-        int bytes =
-                1;
-        while (bytes < 8
-                && (value >>> (bytes * 8)) != 0) {
-            bytes++;
+        if (value < 0x100L) {
+            return 1;
         }
-        return bytes;
+        if (value < 0x1_0000L) {
+            return 2;
+        }
+        return 4;
     }
 
     private static void writeUnsigned(
@@ -1101,8 +1132,8 @@ final class AppleBinaryPropertyList {
     }
 
     private static void requireEncodedLength(
-            int length) {
-        if (length > MAX_LENGTH) {
+            int length, int maximumLength) {
+        if (length > maximumLength) {
             throw new IllegalArgumentException(
                     "Binary plist is too large");
         }

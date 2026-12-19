@@ -4,37 +4,40 @@ import 'package:provider/provider.dart';
 import '../../controllers/native_face_controller.dart';
 import '../../controllers/native_face_transient_preview.dart';
 import '../../l10n/strings.dart';
+import '../../models/native_face_collection.dart';
 import '../../providers/watch_provider.dart';
 import '../../services/native_complication_choices.dart';
 import '../../services/native_complication_presentation.dart';
+import '../../services/native_complication_visuals.dart';
+import '../../services/native_face_controls.dart';
+import '../../services/native_face_edit_metadata.dart';
+import '../../services/native_face_gallery.dart';
+import '../../services/native_face_monogram.dart';
+import '../../services/native_face_options.dart';
 import '../../services/native_intent_parameters.dart';
 import '../../services/native_intent_variants.dart';
-import 'native_complication_settings_screen.dart';
-import '../../services/native_face_controls.dart';
-import '../../services/native_face_gallery.dart';
-import '../../services/native_face_options.dart';
-import '../../services/native_face_edit_metadata.dart';
 import '../../theme/ios_colors.dart';
-import '../../widgets/ios_list_section.dart';
-import '../../widgets/ios_list_tile.dart';
+import '../../widgets/ios_nav_bar.dart';
+import '../../widgets/liquid_glass/liquid_glass_tab_bar.dart';
+import 'native_complication_picker.dart';
+import 'native_face_creation_sections.dart';
 import 'native_face_editor_screen.dart';
 import 'native_face_presentation.dart';
 import 'native_face_preview.dart';
-import 'native_face_value_picker.dart';
-import 'native_face_option_section.dart';
-import 'native_face_monogram_section.dart';
-import 'native_face_pigment_section.dart';
+import 'widgets/native_face_pickers.dart';
 
 /// A native configuration draft, never a locally invented installed Watch face.
 class NativeFaceCreationScreen extends StatefulWidget {
   final NativeFaceTemplate template;
   final String? pair, epoch;
+
   const NativeFaceCreationScreen({
     super.key,
     required this.template,
     this.pair,
     this.epoch,
   });
+
   @override
   State<NativeFaceCreationScreen> createState() =>
       _NativeFaceCreationScreenState();
@@ -42,6 +45,23 @@ class NativeFaceCreationScreen extends StatefulWidget {
 
 class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
   final _preview = NativeFaceTransientPreview();
+  final _parameters = NativeIntentParameterIndex();
+  final _variants = NativeIntentVariantIndex();
+  bool _variantsGalleryLoaded = false;
+  final _editMetadata = NativeFaceEditMetadata();
+  late final Map<String, dynamic> _configuration = jsonDecode(
+    widget.template.configurationJson,
+  );
+  late String? _pair = widget.pair, _epoch = widget.epoch;
+  bool _adding = false, _unresolved = false;
+  bool _resultIsRefresh = false;
+  NativeFaceResult _result = NativeFaceResult.idle;
+  NativeFaceCollection? _fixedSlotCollection;
+  bool _fixedSlotVisualsLoaded = false;
+  final Map<String, ({Object? template, bool fixed})> _fixedSlotCache = {};
+  NativeFaceCollection? _noticeCollection;
+  String? _noticeLocale;
+  String? _cachedNotice;
 
   @override
   void dispose() {
@@ -49,26 +69,31 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
     super.dispose();
   }
 
-  final _parameters = NativeIntentParameterIndex();
-  final _variants = NativeIntentVariantIndex();
-  final _editMetadata = NativeFaceEditMetadata();
   NativeIntentVariants? _variantsFor(
     String slot,
     Object? value,
     NativeFaceController controller,
-  ) => _sameTarget(controller)
-      ? _variants.bind(
-          source: controller.collection,
-          slot: slot,
-          current: value,
-          choices: () => NativeComplicationChoices.forTemplateSlot(
-            widget.template,
-            slot,
-            controller.collection,
-            template: value,
-          ),
-        )
-      : null;
+  ) {
+    if (!_sameTarget(controller)) return null;
+    final galleryLoaded = NativeFaceGallery.isLoaded;
+    if (galleryLoaded != _variantsGalleryLoaded) {
+      _variants.clear();
+      _variantsGalleryLoaded = galleryLoaded;
+    }
+    return _variants.bind(
+      source: controller.collection,
+      slot: slot,
+      current: value,
+      choices: () => NativeComplicationChoices.forTemplateSlot(
+        widget.template,
+        slot,
+        controller.collection,
+        template: value,
+        copyValues: false,
+      ),
+    );
+  }
+
   NativeIntentParameters? _parametersFor(Object? value) =>
       value is Map && value['descriptor'] is Map
       ? _parameters.read(value['descriptor']['intent'])
@@ -76,6 +101,7 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
 
   String _slotTitle(String slot) =>
       NativeFaceOptions.slotTitle(slot, template: widget.template);
+
   bool _slotAvailable(String slot) => NativeFaceOptions.slotAvailable(
     slot,
     _configuration['customization'],
@@ -84,13 +110,16 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
 
   Future<void> _editParameters(
     String slot,
-    NativeFaceController controller,
-  ) async {
+    NativeFaceController controller, {
+    bool editVariants = false,
+  }) async {
     if (!_slotAvailable(slot)) return;
     final section = _configuration['complications'];
     final value = section is Map ? section[slot] : null;
-    final parameters = _parametersFor(value);
-    final variants = _variantsFor(slot, value, controller);
+    final parameters = editVariants ? null : _parametersFor(value);
+    final variants = editVariants
+        ? _variantsFor(slot, value, controller)
+        : null;
     if (value is! Map<String, dynamic> ||
         parameters == null && variants == null) {
       return;
@@ -98,20 +127,16 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
     final before = jsonEncode(value);
     final pair = controller.collection.pair,
         epoch = controller.collection.epoch;
-    final edited = await Navigator.of(context).push<Map<String, dynamic>>(
-      CupertinoPageRoute(
-        builder: (_) => NativeComplicationSettingsScreen(
-          title: Strings.current.nativeIntentSettings(_slotTitle(slot)),
-          value: value,
-          parameters: parameters,
-          variants: variants,
-        ),
-      ),
+    final edited = await openNativeComplicationSettings(
+      context,
+      slotTitle: _slotTitle(slot),
+      value: value,
+      parameters: parameters,
+      variants: variants,
     );
-    if (!mounted ||
-        edited == null ||
+    if (!mounted) return;
+    if (edited == null ||
         _adding ||
-        !controller.canMutate ||
         !_slotAvailable(slot) ||
         !_sameTarget(controller) ||
         pair != controller.collection.pair ||
@@ -126,16 +151,6 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
     });
   }
 
-  late final Map<String, dynamic> _configuration = jsonDecode(
-    widget.template.configurationJson,
-  );
-  late String? _pair = widget.pair, _epoch = widget.epoch;
-  bool _adding = false, _unresolved = false;
-  bool _resultIsRefresh = false;
-  NativeFaceResult _result = NativeFaceResult.idle;
-  Map<String, dynamic>? _presentationCatalog;
-  NativeComplicationPresentation? _presentation;
-
   bool _sameTarget(NativeFaceController controller) =>
       _pair != null &&
       _epoch != null &&
@@ -148,21 +163,19 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
     String? selected,
     String Function(String) label, {
     Widget? Function(String)? preview,
-  }) => Navigator.of(context).push<String>(
-    CupertinoPageRoute(
-      builder: (_) => NativeFaceValuePicker(
-        title: title,
-        selected: selected ?? '',
-        values: values,
-        label: label,
-        preview: preview,
-      ),
-    ),
+  }) => pushNativeFaceValuePicker(
+    context,
+    title: title,
+    selected: selected ?? '',
+    values: values,
+    label: label,
+    preview: preview,
   );
 
   String _fieldTitle(String field) =>
       widget.template.fieldTitle(field, Strings.current.localeName) ??
       NativeFaceOptions.fieldTitle(field);
+
   String _valueTitle(String field, String value) =>
       widget.template.valueTitle(field, value, Strings.current.localeName) ??
       NativeFaceOptions.valueTitle(field, value);
@@ -237,44 +250,85 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
   String _complicationTitle(Object? value, Map<String, dynamic> catalog) =>
       _names(catalog).title(value);
 
-  NativeComplicationPresentation _names(Map<String, dynamic> catalog) {
-    if (!identical(catalog, _presentationCatalog)) {
-      _presentationCatalog = catalog;
-      _presentation = NativeComplicationPresentation(catalog);
+  NativeComplicationPresentation _names(Map<String, dynamic> catalog) =>
+      NativeComplicationPresentation.forCatalog(catalog);
+
+  String? _catalogNotice(NativeFaceCollection collection) {
+    final locale = Strings.current.localeName;
+    if (identical(collection, _noticeCollection) && locale == _noticeLocale) {
+      return _cachedNotice;
     }
-    return _presentation!;
+    _noticeCollection = collection;
+    _noticeLocale = locale;
+    _cachedNotice = _names(collection.cachedComplicationCatalog).catalogNotice(
+      collection.complicationCatalogComplete,
+      collection.faces.map((f) => f.cachedConfiguration),
+    );
+    return _cachedNotice;
+  }
+
+  bool _isFixedBuiltInSlot(String slot, NativeFaceController controller) {
+    if (!NativeFaceOptions.isInternalOnlySlot(
+      slot,
+      template: widget.template,
+    )) {
+      return false;
+    }
+    final collection = _sameTarget(controller)
+        ? controller.collection
+        : const NativeFaceCollection();
+    final visualsLoaded = NativeComplicationVisuals.isLoaded;
+    if (!identical(collection, _fixedSlotCollection) ||
+        visualsLoaded != _fixedSlotVisualsLoaded) {
+      _fixedSlotCollection = collection;
+      _fixedSlotVisualsLoaded = visualsLoaded;
+      _fixedSlotCache.clear();
+    }
+    final current = (_configuration['complications'] as Map?)?[slot];
+    final cached = _fixedSlotCache[slot];
+    if (cached != null && identical(cached.template, current)) {
+      return cached.fixed;
+    }
+    final fixed = !NativeComplicationChoices.hasAnyChoiceForTemplateSlot(
+      widget.template,
+      slot,
+      collection,
+      template: current,
+    );
+    _fixedSlotCache[slot] = (template: current, fixed: fixed);
+    return fixed;
   }
 
   Future<void> _chooseComplication(
     String slot,
     NativeFaceController controller,
   ) async {
-    if (!_slotAvailable(slot)) return;
+    if (!_slotAvailable(slot) || _isFixedBuiltInSlot(slot, controller)) return;
     final current = (_configuration['complications'] as Map?)?[slot];
-    final choices = _sameTarget(controller)
-        ? NativeComplicationChoices.forTemplateSlot(
-            widget.template,
-            slot,
-            controller.collection,
-            template: current,
-          )
-        : const <NativeComplicationChoice>[];
-    final titles = <String, String>{
-      '': Strings.current.nativeFaceNoComplication,
-    };
-    for (final choice in choices) {
-      titles[jsonEncode(choice.value)] = choice.title;
-    }
+    final locale = Strings.of(context).localeName;
+    final catalog = _sameTarget(controller)
+        ? controller.collection.cachedComplicationCatalog
+        : const <String, dynamic>{};
+    final items = NativeComplicationChoices.pickerItemsForTemplateSlot(
+      widget.template,
+      slot,
+      _sameTarget(controller)
+          ? controller.collection
+          : const NativeFaceCollection(),
+      template: current,
+      locale: locale,
+    );
     final pair = controller.collection.pair,
         epoch = controller.collection.epoch;
-    final selected = await _pick(
-      _slotTitle(slot),
-      List.unmodifiable(titles.keys),
-      current == null ? '' : jsonEncode(current),
-      (token) => titles[token]!,
+    final selected = await pushNativeComplicationPicker(
+      context,
+      title: _slotTitle(slot),
+      items: items,
+      currentValue: current,
+      presentation: _names(catalog),
     );
-    if (!mounted ||
-        _adding ||
+    if (!mounted) return;
+    if (_adding ||
         !_slotAvailable(slot) ||
         selected == null ||
         pair != controller.collection.pair ||
@@ -331,7 +385,8 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
       final collection = controller.collection;
       final face = collection.face(collection.selected ?? '');
       if (face == null) return;
-      await Navigator.of(context).pushReplacement(
+      final navigator = Navigator.of(context);
+      await navigator.pushReplacement(
         CupertinoPageRoute(
           builder: (_) => NativeFaceEditorScreen(
             face: face,
@@ -340,6 +395,7 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
           ),
         ),
       );
+      if (!mounted) return;
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -348,6 +404,15 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
       });
       await showFaceFileError(context, error);
     }
+  }
+
+  void _onMonogramChanged(NativeFaceMonogram monogram, bool value) {
+    if (_adding) return;
+    setState(() {
+      if (monogram.select(_configuration, value)) {
+        _editMetadata.markEdited(_configuration);
+      }
+    });
   }
 
   @override
@@ -373,7 +438,7 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
             _sameTarget(controller) &&
             !_adding &&
             !_unresolved;
-        final catalog = controller.collection.complicationCatalog;
+        final catalog = controller.collection.cachedComplicationCatalog;
         _preview.bind(_configuration, (
           controller.collection.pair,
           controller.collection.epoch,
@@ -388,249 +453,72 @@ class _NativeFaceCreationScreenState extends State<NativeFaceCreationScreen> {
           _resultIsRefresh ? controller.result : _result,
           refresh: _resultIsRefresh,
         );
+        final locale = Strings.of(context).localeName;
+        final faceTitle = widget.template.title(locale);
+        final description = widget.template.description(locale);
+        final bottomClearance = LiquidGlassChromeScope.bottomClearanceOf(
+          context,
+        );
         return CupertinoPageScaffold(
           backgroundColor: IosColors.systemBackground,
-          navigationBar: CupertinoNavigationBar(
-            // Content is below SafeArea; an opaque bar avoids reblurring it.
-            backgroundColor: IosColors.systemBackground,
-            middle: Text(widget.template.title(Strings.current.localeName)),
-          ),
-          child: SafeArea(
-            child: Column(
-              children: [
-                Expanded(
-                  child: ListView(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: ListenableBuilder(
-                          listenable: _preview,
-                          builder: (context, _) => Column(
-                            children: [
-                              NativeFacePreview(
-                                template: widget.template,
-                                width: 112,
-                                configuration: _preview.configuration,
-                              ),
-                              const SizedBox(height: 8),
-                              NativeFacePreviewCaption(
-                                template: widget.template,
-                                configuration: _preview.configuration,
-                                style: const TextStyle(
-                                  color: IosColors.secondaryLabel,
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 4,
-                                ),
-                                child: Text(
-                                  Strings.current.nativeFaceStylePreviewHint,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: IosColors.secondaryLabel,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      for (final field in widget.template.editableFields)
-                        if (widget.template.pigmentSection(field)
-                            case final section?)
-                          NativeFacePigmentSectionView(
-                            key: ValueKey('native-pigment-$field'),
-                            section: section,
-                            favorites: context
-                                .read<WatchProvider>()
-                                .pigmentFavorites,
-                            canCommit: () =>
-                                !_adding &&
-                                !_unresolved &&
-                                _sameTarget(controller),
-                            title: _fieldTitle(field),
-                            selected: NativeFaceControl.read(_configuration, [
-                              'customization',
-                              field,
-                            ]).toString(),
-                            label: (token) => _valueTitle(field, token),
-                            onSelected: _adding
-                                ? null
-                                : (token) => _selectPigment(field, token),
-                            onPreviewSelected: (token) {
-                              if (!_adding && section.accepts(token)) {
-                                _preview.show(field, token);
-                              }
-                            },
-                          )
-                        else if (widget.template.editSection(field)
-                            case final section?)
-                          NativeFaceOptionSection(
-                            key: ValueKey('native-option-$field'),
-                            section: section,
-                            title: _fieldTitle(field),
-                            selected: NativeFaceControl.read(_configuration, [
-                              'customization',
-                              field,
-                            ]).toString(),
-                            label: (token) => _valueTitle(field, token),
-                            onSelected: _adding
-                                ? null
-                                : (token) => _selectField(field, token),
-                          )
-                        else
-                          IosListSection(
-                            children: [
-                              IosListTile(
-                                title: _fieldTitle(field),
-                                trailingText: _valueTitle(
-                                  field,
-                                  NativeFaceControl.read(_configuration, [
-                                    'customization',
-                                    field,
-                                  ]).toString(),
-                                ),
-                                onTap: _adding
-                                    ? null
-                                    : () => _chooseField(field),
-                              ),
-                            ],
-                          ),
-                      if (widget.template.controls.isNotEmpty)
-                        IosListSection(
-                          children: [
-                            for (final control in widget.template.controls)
-                              if (control.group(_configuration)
-                                  case final group?)
-                                IosListTile(
-                                  title: control.title(
-                                    Strings.current.localeName,
-                                  ),
-                                  trailingText: group.title(
-                                    control.value(_configuration) ?? '',
-                                    Strings.current.localeName,
-                                  ),
-                                  onTap: _adding
-                                      ? null
-                                      : () => _chooseControl(control),
-                                ),
-                          ],
-                        ),
-                      if (slots.isNotEmpty)
-                        IosListSection(
-                          header: Strings.current.nativeFaceComplications,
-                          footer: _names(catalog).catalogNotice(
-                            controller.collection.complicationCatalogComplete,
-                            controller.collection.faces.map(
-                              (face) => face.configuration,
+          navigationBar: iosNavigationBar(title: faceTitle),
+          child: Column(
+            children: [
+              SizedBox(height: MediaQuery.paddingOf(context).top + 54),
+              NativeFaceCreationHeader(
+                template: widget.template,
+                preview: _preview,
+                faceTitle: faceTitle,
+                canAdd: canAdd,
+                adding: _adding,
+                status: status,
+                catalog: catalog,
+                onAdd: () => _add(controller),
+              ),
+              Expanded(
+                child: NativeFaceCreationBody(
+                  template: widget.template,
+                  configuration: _configuration,
+                  preview: _preview,
+                  description: description,
+                  adding: _adding,
+                  unresolved: _unresolved,
+                  sameTarget: _sameTarget(controller),
+                  bottomClearance: bottomClearance,
+                  slots: slots,
+                  complicationsFooter: _catalogNotice(controller.collection),
+                  complicationItemsBuilder: () =>
+                      buildNativeCreationComplicationItems(
+                        template: widget.template,
+                        configuration: _configuration,
+                        slots: slots,
+                        unavailable: unavailable,
+                        catalog: catalog,
+                        controller: controller,
+                        adding: _adding,
+                        isFixedBuiltInSlot: _isFixedBuiltInSlot,
+                        complicationTitle: _complicationTitle,
+                        parametersFor: _parametersFor,
+                        variantsFor: _variantsFor,
+                        onChooseComplication: (slot) =>
+                            _chooseComplication(slot, controller),
+                        onEditParameters: (slot, {bool editVariants = false}) =>
+                            _editParameters(
+                              slot,
+                              controller,
+                              editVariants: editVariants,
                             ),
-                          ),
-                          children: [
-                            for (final slot in slots) ...[
-                              IosListTile(
-                                title: _slotTitle(slot),
-                                enabled: !unavailable.contains(slot),
-                                trailingText: _complicationTitle(
-                                  (_configuration['complications']
-                                      as Map?)?[slot],
-                                  catalog,
-                                ),
-                                onTap: _adding || unavailable.contains(slot)
-                                    ? null
-                                    : () =>
-                                          _chooseComplication(slot, controller),
-                              ),
-                              if (_parametersFor(
-                                    (_configuration['complications']
-                                        as Map?)?[slot],
-                                  )
-                                  case final parameters?)
-                                IosListTile(
-                                  title: Strings.current.nativeIntentSettings(
-                                    _slotTitle(slot),
-                                  ),
-                                  enabled: !unavailable.contains(slot),
-                                  trailingText: parameters.durations
-                                      .map((p) => p.summary)
-                                      .join(' · '),
-                                  onTap: canAdd && !unavailable.contains(slot)
-                                      ? () => _editParameters(slot, controller)
-                                      : null,
-                                ),
-                              if (_variantsFor(
-                                    slot,
-                                    (_configuration['complications']
-                                        as Map?)?[slot],
-                                    controller,
-                                  )
-                                  case final variants?)
-                                IosListTile(
-                                  title: Strings.current.nativeIntentSettings(
-                                    _slotTitle(slot),
-                                  ),
-                                  enabled: !unavailable.contains(slot),
-                                  trailingText: variants.summary,
-                                  onTap: canAdd && !unavailable.contains(slot)
-                                      ? () => _editParameters(slot, controller)
-                                      : null,
-                                ),
-                            ],
-                          ],
-                        ),
-                      if (widget.template.complicationLayout?.monogram
-                          case final monogram?)
-                        NativeFaceMonogramSection(
-                          monogram: monogram,
-                          configuration: _configuration,
-                          onChanged: _adding
-                              ? null
-                              : (value) {
-                                  if (_adding) return;
-                                  setState(() {
-                                    if (monogram.select(
-                                      _configuration,
-                                      value,
-                                    )) {
-                                      _editMetadata.markEdited(_configuration);
-                                    }
-                                  });
-                                },
-                        ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (status.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            status,
-                            style: const TextStyle(
-                              color: IosColors.secondaryLabel,
-                            ),
-                          ),
-                        ),
-                      SizedBox(
-                        width: double.infinity,
-                        child: CupertinoButton.filled(
-                          onPressed: canAdd ? () => _add(controller) : null,
-                          child: _adding
-                              ? const CupertinoActivityIndicator()
-                              : Text(Strings.current.nativeFaceAddToWatch),
-                        ),
                       ),
-                    ],
-                  ),
+                  fieldTitle: _fieldTitle,
+                  valueTitle: _valueTitle,
+                  onSelectPigment: _selectPigment,
+                  onSelectField: _selectField,
+                  onChooseField: _chooseField,
+                  onChooseControl: _chooseControl,
+                  onMonogramChanged: _onMonogramChanged,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },

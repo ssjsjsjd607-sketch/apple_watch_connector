@@ -1,13 +1,42 @@
 //! Linux command facade and ownership of the portable protocol worker.
-use crate::state::{State, token};
+use crate::{
+    state::{State, token},
+    watch_settings::find_spec,
+};
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     io::Write,
     path::PathBuf,
     process::{Child, ChildStdin, Command, Stdio},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+
+/// Same-user UNIX control socket method allowlist shared by watch-core-ffi and watch-linux-daemon.
+pub const CONTROL_SOCKET_METHODS: [&str; 7] = [
+    "sendBulletin",
+    "removeBulletin",
+    "sendSectionInfo",
+    "sendBulletinSettings",
+    "bulletinStatus",
+    "healthStatus",
+    "pullHealth",
+];
+
+pub fn is_control_socket_method(method: &str) -> bool {
+    CONTROL_SOCKET_METHODS.contains(&method)
+}
+
+const SET_SECTION_INFO_MAX_BYTES: usize = 131_072;
+const SET_SECTION_INFO_MAX_B64: usize = SET_SECTION_INFO_MAX_BYTES.div_ceil(3) * 4;
+const BULLETIN_SETTINGS_MAX_BYTES: usize = 4_096;
+const BULLETIN_SETTINGS_MAX_B64: usize = 8_192;
+const SOFTWARE_UPDATE_TERMS_MAX_BYTES: usize = 262_144;
+const DEFAULT_TEST_SECTION_ID: &str = "dev.applewatchandroid.companion.apple_watch_companion";
+const DEFAULT_TEST_SECTION_NAME: &str = "Watch Companion";
+const DEFAULT_TEST_TITLE: &str = "Test Notification";
+const DEFAULT_TEST_MESSAGE: &str = "Apple Watch Companion test alert";
 
 pub struct LinuxBackend {
     state: Arc<Mutex<State>>,
@@ -19,6 +48,8 @@ pub struct LinuxBackend {
     resume_after_stop: bool,
     stop_deadline: Option<Instant>,
     adapters: crate::adapters::AdapterRegistry,
+    health: crate::health::HealthSnapshotCache,
+    active_strategies: Vec<u8>,
 }
 impl Default for LinuxBackend {
     fn default() -> Self {
@@ -68,9 +99,11 @@ impl LinuxBackend {
             protocol,
             helper,
             adapters: crate::adapters::AdapterRegistry::new(state_dir.clone()),
+            health: crate::health::HealthSnapshotCache::default(),
             state_dir,
             resume_after_stop: false,
             stop_deadline: None,
+            active_strategies: vec![4],
         }
     }
     fn java(&self) -> PathBuf {
@@ -91,13 +124,25 @@ impl LinuxBackend {
         }
     }
     fn java_command(&self) -> Command {
-        #[allow(unused_mut)]
         let mut command = Command::new(self.java());
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
         }
+        // Non-English Windows (e.g. GBK/CP936, CP1251) and non-UTF-8 POSIX locales
+        // default JVM stdio to the OS codepage, breaking the Rust UTF-8 event pipe
+        // on non-ASCII log lines (such as 'Δ' or non-ASCII watch/notification text).
+        // Cover both JDK 17 (sun.*.encoding) and JDK 18+ (*.encoding) properties.
+        command.args([
+            "-Dfile.encoding=UTF-8",
+            "-Dsun.stdout.encoding=UTF-8",
+            "-Dsun.stderr.encoding=UTF-8",
+            "-Dsun.stdin.encoding=UTF-8",
+            "-Dstdout.encoding=UTF-8",
+            "-Dstderr.encoding=UTF-8",
+            "-Dstdin.encoding=UTF-8",
+        ]);
         command
     }
     fn host_class(&self) -> &'static str {
@@ -106,6 +151,32 @@ impl LinuxBackend {
         } else {
             "dev.applewatchandroid.bridge.LinuxProtocolHost"
         }
+    }
+    fn protocol_fingerprint(&self) -> Option<String> {
+        let path = self.protocol.join("protocol-manifest.json");
+        let metadata = std::fs::symlink_metadata(&path).ok()?;
+        if !metadata.is_file() || metadata.len() > 512 * 1024 {
+            return None;
+        }
+        let bytes = std::fs::read(&path).ok()?;
+        let value = serde_json::from_slice::<Value>(&bytes).ok()?;
+        let artifacts = value.get("artifacts")?.as_object()?;
+        let candidates = if cfg!(target_os = "windows") {
+            ["watch-windows-protocol.jar", "watch-linux-protocol.jar"]
+        } else {
+            ["watch-linux-protocol.jar", "watch-windows-protocol.jar"]
+        };
+        for name in candidates {
+            if let Some(digest) = artifacts.get(name).and_then(Value::as_str)
+                && digest.len() == 64
+                && digest
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            {
+                return Some(digest[..12].to_owned());
+            }
+        }
+        None
     }
     fn available(&self) -> bool {
         #[cfg(not(target_os = "windows"))]
@@ -158,10 +229,17 @@ impl LinuxBackend {
             let mut state = self.state.lock().unwrap();
             state.ready = false;
             state.ids_ready = false;
+            state.about = None;
+            state.clear_device_properties();
+            state.clear_sysdiagnose_inventory();
+            state.clear_notification_state();
+            state.activation_challenge = None;
+            state.pending_initial_about_epoch = None;
             state.adapter = "UNKNOWN".into();
             if state.phase == "DISCONNECTING" {
                 state.phase = "IDLE".into();
                 state.error = None;
+                state.le_link_summary = None;
                 resume = self.resume_after_stop;
                 self.resume_after_stop = false;
             } else if state.phase != "FAILED" {
@@ -172,7 +250,7 @@ impl LinuxBackend {
             }
         }
         if resume {
-            self.start(true);
+            self.start(true, &[4]);
         }
     }
     fn confirm_setup(&mut self) -> Value {
@@ -201,7 +279,7 @@ impl LinuxBackend {
         let Ok(mut child) = child else {
             return json!({"status":"UNAVAILABLE"});
         };
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             match child.try_wait() {
                 Ok(Some(status)) if status.success() => break,
@@ -221,7 +299,7 @@ impl LinuxBackend {
             }
         }
         if self.child.is_none() {
-            return self.start(true);
+            return self.start(true, &[4]);
         }
         let result = self.send("STOP");
         if result["status"] == "QUEUED" {
@@ -230,11 +308,39 @@ impl LinuxBackend {
         }
         result
     }
-    fn start(&mut self, resume: bool) -> Value {
+    fn reset_state_for_start(&self, resume: bool) -> u64 {
+        let mut state = self.state.lock().unwrap();
+        let epoch = state.epoch + 1;
+        let prev_pair_id = state.pair_id.clone();
+        let preserved_settings = if resume && prev_pair_id.is_some() {
+            state.watch_settings.clone()
+        } else {
+            BTreeMap::new()
+        };
+        *state = State {
+            epoch,
+            phase: if resume { "CONNECTING" } else { "DISCOVERING" }.into(),
+            watch_settings: preserved_settings,
+            ..State::default()
+        };
+        if resume {
+            state.restore_public_pair(&self.state_dir);
+            if state.pair_id.is_none() || state.pair_id != prev_pair_id {
+                state.clear_watch_settings();
+            }
+        }
+        epoch
+    }
+    fn start(&mut self, resume: bool, strategies: &[u8]) -> Value {
         self.reap();
         if self.child.is_some() {
             return json!({"status":"BUSY"});
         }
+        self.active_strategies = if resume || strategies.is_empty() {
+            vec![4]
+        } else {
+            strategies.to_vec()
+        };
         if !self.available() {
             return json!({"status":"UNAVAILABLE","reason":"Raw HCI helper, protocol runtime or controller driver is missing"});
         }
@@ -243,19 +349,7 @@ impl LinuxBackend {
             Err(status) => return json!({"status":status}),
         };
         self.adapters.freeze();
-        let epoch;
-        {
-            let mut state = self.state.lock().unwrap();
-            epoch = state.epoch + 1;
-            *state = State {
-                epoch,
-                phase: if resume { "CONNECTING" } else { "DISCOVERING" }.into(),
-                ..State::default()
-            };
-            if resume {
-                state.restore_public_pair(&self.state_dir);
-            }
-        }
+        let epoch = self.reset_state_for_start(resume);
         let result = self
             .java_command()
             .arg(format!("-Dwatch.files={}", self.state_dir.display()))
@@ -269,7 +363,7 @@ impl LinuxBackend {
             .arg(self.protocol.join("*"))
             .arg(self.host_class())
             .arg(&self.helper)
-            .arg(if resume { "resume" } else { "pair" })
+            .args(host_mode_args(resume, &self.active_strategies))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -316,10 +410,29 @@ impl LinuxBackend {
         self.input = None;
         self.stop_deadline = Some(Instant::now() + Duration::from_secs(5));
     }
+    fn maybe_request_initial_about(&mut self) {
+        if self.child.is_none() {
+            return;
+        }
+        let epoch = {
+            let mut state = self.state.lock().unwrap();
+            if !state.ready {
+                return;
+            }
+            let pending = state.pending_initial_about_epoch.take();
+            match (pending, state.transport_epoch.as_deref()) {
+                (Some(epoch), Some(current)) if epoch == current => epoch,
+                _ => return,
+            }
+        };
+        let _ = self.send(&format!("DESKTOP_COMMAND_V1:{epoch}:REQUEST_DEVICE_ABOUT"));
+    }
     fn snapshot(&mut self) -> Value {
         self.reap();
+        self.maybe_request_initial_about();
         let adapters = self.adapters.snapshot(self.child.is_some());
         let available = self.available();
+        let protocol_fingerprint = self.protocol_fingerprint();
         let mut state = self.state.lock().unwrap();
         let selected = state.selected.clone();
         state.devices.retain(|d| {
@@ -330,18 +443,107 @@ impl LinuxBackend {
             .devices
             .iter()
             .find(|d| d.value["id"].as_str() == selected.as_deref())
-            .map(|d| d.value["productType"].clone())
+            .and_then(|d| {
+                let pt = &d.value["productType"];
+                (!pt.is_null()).then(|| pt.clone())
+            })
             .or_else(|| state.product.as_ref().map(|p| json!(p)));
-        let mut snapshot = json!({"apiVersion":1,"coreVersion":env!("CARGO_PKG_VERSION"),"epoch":state.epoch,
+        let mut snapshot = json!({"apiVersion":1,"coreVersion":env!("CARGO_PKG_VERSION"),"coreGitRev":env!("WATCH_GIT_REV"),"protocolFingerprint":protocol_fingerprint,"leLinkSummary":state.le_link_summary,"epoch":state.epoch,
             "logPath":self.state_dir.join("protocol.log").to_string_lossy(),"phase":state.phase,"adapterState":state.adapter,"selectedId":state.selected,
             "devices":state.devices.iter().map(|d|d.value.clone()).collect::<Vec<_>>(),
-            "pairId":state.pair_id,"productType":product,"activationConfirmed":state.activated,
+            "pairId":state.pair_id,"pairingStrategy":state.pairing_strategy,"productType":product,"activationConfirmed":state.activated,
+            "softwareUpdate":state.update,
             "watchReady":state.ready,"operationalEligible":state.verified,"pinRequired":state.phase=="PIN_REQUIRED",
             "pairingStreamOpen":self.child.is_some() && !["IDLE","DISCOVERING","CONNECTING","DISCONNECTING","FAILED"].contains(&state.phase.as_str()),
             "pairingStage":state.phase,"error":state.error,"journal":state.journal.iter().cloned().collect::<Vec<_>>().join("\n"),
+            "operationStatuses":state.operation_statuses.iter().cloned().collect::<Vec<_>>(),
             "capabilities":{"platform":if cfg!(target_os="windows") {"windows"} else {"linux"},"backend":if cfg!(target_os="windows") {"usb_hci_shared_protocol"} else {"hci_user_channel_shared_protocol"},
                 "adapterSelection":true,"discovery":available,"bluetoothLink":available,"fixedL2cap":available,"pairing":available,
+                "strategies":strategy_capabilities(),
+                "features":{"health":available,"softwareUpdates":available,"telemetry":available,"watchSettings":available,"watchNotifications":available},
                 "operationalIds":available,"ownerConfirmation":true,"wifi":false,"pairingUnavailableReason":if available {None} else {Some(if cfg!(target_os="windows") {"WINDOWS_RAW_HCI_REQUIRED"} else {"LINUX_BACKEND_NOT_INSTALLED"})}}});
+        let pair_id_for_health = state.pair_id.clone();
+        let live_connected = self.child.is_some() && state.ready;
+        if let Some(obj) = snapshot.as_object_mut() {
+            if let Some(ch) = &state.activation_challenge {
+                obj.insert("activationChallengeId".into(), json!(ch.id));
+                obj.insert("activationTitle".into(), json!(ch.title));
+                obj.insert("activationMessage".into(), json!(ch.message));
+                obj.insert("activationFields".into(), json!(ch.fields));
+            }
+            if state.ready {
+                if let Some(about) = &state.about {
+                    if let Some(observed_at) = about.get("observedAt") {
+                        obj.insert("aboutObservedAt".into(), observed_at.clone());
+                    }
+                    for key in [
+                        "batteryLevel",
+                        "isCharging",
+                        "chargingObserved",
+                        "availableStorageBytes",
+                        "numberOfApps",
+                        "numberOfSongs",
+                        "numberOfPhotos",
+                        "purgeableSpaceBytes",
+                        "userDeletableSpaceBytes",
+                    ] {
+                        if let Some(value) = about.get(key) {
+                            obj.insert(key.into(), value.clone());
+                        }
+                    }
+                }
+                if let Some(serial) = state.serial_number.as_deref().filter(|s| !s.is_empty()) {
+                    obj.insert("serialNumber".into(), json!(serial));
+                }
+                if let Some(bt) = state.bluetooth_address.as_deref().filter(|s| !s.is_empty()) {
+                    obj.insert("bluetoothAddress".into(), json!(bt));
+                }
+                if let Some(wifi) = state.wifi_address.as_deref().filter(|s| !s.is_empty()) {
+                    obj.insert("wifiAddress".into(), json!(wifi));
+                }
+                if let Some(observed_at) = state.sysdiagnose_observed_at {
+                    obj.insert("sysdiagnoseObservedAt".into(), json!(observed_at));
+                    if let Some(count) = state.sysdiagnose_entry_count {
+                        obj.insert("sysdiagnoseEntryCount".into(), json!(count));
+                    }
+                    obj.insert(
+                        "sysdiagnoseArchives".into(),
+                        json!(state.sysdiagnose_archives),
+                    );
+                }
+                if let Some(ts) = state.last_lights_observed_ms {
+                    obj.insert("lastLightsObservedMs".into(), json!(ts));
+                }
+                if let Some(played) = state.last_lights_played {
+                    obj.insert("lastLightsPlayed".into(), json!(played));
+                }
+            }
+            if state.pair_id.is_some() || state.ready {
+                state.append_watch_settings_to_snapshot(obj);
+            } else {
+                obj.insert("watchSettings".into(), json!({}));
+            }
+        }
+        drop(state);
+        if let Some(mut health) =
+            self.health
+                .read(&self.state_dir, pair_id_for_health.as_deref(), true)
+        {
+            if let Some(hobj) = health.as_object_mut() {
+                hobj.insert("live".into(), json!(live_connected));
+                if !live_connected {
+                    hobj.insert("liveHeartRateActive".into(), json!(false));
+                    hobj.insert("liveHeartRateBpm".into(), Value::Null);
+                    hobj.insert("liveHeartRateTimestampMs".into(), Value::Null);
+                    hobj.insert("liveHeartRateReceivedAtMs".into(), Value::Null);
+                    hobj.insert("liveHeartRateSpeculative".into(), Value::Bool(false));
+                    hobj.insert("watchWorkoutTriggerStatus".into(), json!("IDLE"));
+                }
+            }
+            if let Some(obj) = snapshot.as_object_mut() {
+                obj.insert("health".into(), health);
+            }
+        }
         snapshot
             .as_object_mut()
             .unwrap()
@@ -352,9 +554,146 @@ impl LinuxBackend {
         self.reap();
         match request["method"].as_str() {
             Some("snapshot") => self.snapshot(),
-            Some("scan" | "pair") => self.start(false),
-            Some("resume") => self.start(true),
+            Some("scan" | "pair") => match parse_strategy_request(&request) {
+                Ok(strategies) => self.start(false, &strategies),
+                Err(status) => json!({"status": status}),
+            },
+            Some("resume") => self.start(true, &[4]),
             Some("confirmSetup") => self.confirm_setup(),
+            Some(
+                method @ ("querySoftwareUpdate"
+                | "checkSoftwareUpdate"
+                | "downloadSoftwareUpdate"
+                | "installSoftwareUpdate"
+                | "acceptSoftwareUpdateTerms"),
+            ) => {
+                let state = self.state.lock().unwrap();
+                let Some(epoch) = state.transport_epoch.as_deref() else {
+                    return json!({"status":"UNAVAILABLE"});
+                };
+                if !state.ready
+                    || state.pair_id.as_deref() != request["pairId"].as_str()
+                    || Some(epoch) != request["epoch"].as_str()
+                {
+                    return json!({"status":"UNAVAILABLE"});
+                }
+                let command = match method {
+                    "querySoftwareUpdate" => "UPDATE_QUERY".to_owned(),
+                    "checkSoftwareUpdate" => "UPDATE_SCAN".to_owned(),
+                    _ => {
+                        let Some(build) = request["build"].as_str().filter(|s| {
+                            !s.is_empty()
+                                && s.len() <= 32
+                                && s.bytes().all(|b| b.is_ascii_alphanumeric())
+                        }) else {
+                            return json!({"status":"REJECTED"});
+                        };
+                        let Some(update) = state.update.as_ref() else {
+                            return json!({"status":"REJECTED"});
+                        };
+                        if update.target_build.as_deref() != Some(build) {
+                            return json!({"status":"REJECTED"});
+                        }
+                        if method == "acceptSoftwareUpdateTerms"
+                            && (update.phase != watch_core::update::Phase::Available
+                                || update.terms_accepted
+                                || !update.terms_available)
+                        {
+                            return json!({"status":"REJECTED"});
+                        }
+                        format!(
+                            "{}:{build}",
+                            match method {
+                                "downloadSoftwareUpdate" => "UPDATE_DOWNLOAD",
+                                "acceptSoftwareUpdateTerms" => "UPDATE_TERMS",
+                                _ => "UPDATE_INSTALL",
+                            }
+                        )
+                    }
+                };
+                let envelope = format!("WATCH_UPDATE_COMMAND_V1:{epoch}:{command}");
+                drop(state);
+                self.send(&envelope)
+            }
+            Some("readSoftwareUpdateTerms") => {
+                let Some(build) = request["build"]
+                    .as_str()
+                    .filter(|s| is_valid_update_build(s))
+                else {
+                    return json!({"status":"REJECTED"});
+                };
+                let Some(req_pair) = request["pairId"].as_str().filter(|s| token(s)) else {
+                    return json!({"status":"REJECTED"});
+                };
+                let Some(req_epoch) = request["epoch"].as_str().filter(|s| token(s)) else {
+                    return json!({"status":"REJECTED"});
+                };
+                {
+                    let state = self.state.lock().unwrap();
+                    let Some(epoch) = state.transport_epoch.as_deref() else {
+                        return json!({"status":"UNAVAILABLE"});
+                    };
+                    if !state.ready {
+                        return json!({"status":"UNAVAILABLE"});
+                    }
+                    if state.pair_id.as_deref() != Some(req_pair) || epoch != req_epoch {
+                        return json!({"status":"REJECTED"});
+                    }
+                    let Some(update) = state.update.as_ref() else {
+                        return json!({"status":"REJECTED"});
+                    };
+                    if update.target_build.as_deref() != Some(build) || !update.terms_available {
+                        return json!({"status":"REJECTED"});
+                    }
+                }
+                read_software_update_terms_file(&self.state_dir, build)
+            }
+            Some(
+                method @ ("rebootWatch"
+                | "listWatchSysdiagnose"
+                | "collectWatchSysdiagnose"),
+            ) => {
+                let epoch = {
+                    let state = self.state.lock().unwrap();
+                    if self.child.is_none() || !state.ready {
+                        return json!({"status":"UNAVAILABLE"});
+                    }
+                    let Some(epoch) = state.transport_epoch.as_deref().filter(|e| token(e)) else {
+                        return json!({"status":"UNAVAILABLE"});
+                    };
+                    if let Some(raw_pair) = request.get("pairId").filter(|v| !v.is_null()) {
+                        let Some(pair) = raw_pair.as_str() else {
+                            return json!({"status":"REJECTED"});
+                        };
+                        if state.pair_id.as_deref() != Some(pair) {
+                            return json!({"status":"REJECTED"});
+                        }
+                    }
+                    if let Some(raw_epoch) = request.get("epoch").filter(|v| !v.is_null()) {
+                        let Some(expected_epoch) = raw_epoch.as_str() else {
+                            return json!({"status":"REJECTED"});
+                        };
+                        if expected_epoch != epoch {
+                            return json!({"status":"REJECTED"});
+                        }
+                    }
+                    epoch.to_owned()
+                };
+                let wire_cmd = match method {
+                    "rebootWatch" => "REBOOT_WATCH",
+                    "listWatchSysdiagnose" => "REQUEST_DIAGNOSTIC_ARCHIVES",
+                    "collectWatchSysdiagnose" => "COLLECT_WATCH_DIAGNOSTIC",
+                    _ => unreachable!(),
+                };
+                let request_id = generate_uuid_v4();
+                let line = format!("DESKTOP_COMMAND_V1:{epoch}:{request_id}:{wire_cmd}");
+                let result = self.send(&line);
+                if result["status"] == "QUEUED" {
+                    json!({"status":"QUEUED","requestId":request_id})
+                } else {
+                    result
+                }
+            }
             Some("refreshAdapters") => {
                 if self.child.is_some() {
                     return json!({"status":"BUSY"});
@@ -408,6 +747,117 @@ impl LinuxBackend {
                 }
                 result
             }
+            Some("refreshWatchState") => {
+                let state = self.state.lock().unwrap();
+                let Some(epoch) = state.transport_epoch.as_deref() else {
+                    return json!({"status":"UNAVAILABLE"});
+                };
+                if !state.ready {
+                    return json!({"status":"UNAVAILABLE"});
+                }
+                let envelope = format!("DESKTOP_COMMAND_V1:{epoch}:REQUEST_DEVICE_ABOUT");
+                drop(state);
+                self.send(&envelope)
+            }
+            Some("pingWatch") => {
+                let state = self.state.lock().unwrap();
+                let Some(epoch) = state.transport_epoch.as_deref() else {
+                    return json!({"status":"UNAVAILABLE"});
+                };
+                if !state.ready {
+                    return json!({"status":"UNAVAILABLE"});
+                }
+                let envelope = format!("DESKTOP_COMMAND_V1:{epoch}:PING_WATCH");
+                drop(state);
+                self.send(&envelope)
+            }
+            Some("setWatchSetting") => {
+                let Some(spec) = request["setting"].as_str().and_then(find_spec) else {
+                    return json!({"status":"REJECTED"});
+                };
+                let Some(validated) = spec.validate_json(&request["value"]) else {
+                    return json!({"status":"REJECTED"});
+                };
+                let now_ms = unix_now_ms();
+                let (envelope, response_value) = {
+                    let mut state = self.state.lock().unwrap();
+                    if state.pair_id.is_none() && !state.ready {
+                        return json!({"status":"UNAVAILABLE"});
+                    }
+                    state.record_phone_watch_setting(spec, validated.clone(), now_ms);
+                    let wire_value = validated.format_wire();
+                    let response_value = validated.to_json();
+                    let envelope = if state.ready && self.input.is_some() {
+                        state.transport_epoch.as_deref().map(|epoch| {
+                            format!(
+                                "DESKTOP_COMMAND_V1:{epoch}:SET_WATCH_SETTING:{}:{wire_value}",
+                                spec.name
+                            )
+                        })
+                    } else {
+                        None
+                    };
+                    (envelope, response_value)
+                };
+                let watch_queued = if let Some(line) = envelope {
+                    self.send(&line)["status"] == "QUEUED"
+                } else {
+                    false
+                };
+                json!({
+                    "status": if watch_queued { "QUEUED" } else { "STORED" },
+                    "stored": true,
+                    "watchQueued": watch_queued,
+                    "setting": spec.name,
+                    "value": response_value,
+                })
+            }
+            Some("activationResponse") => {
+                let envelope = {
+                    let state = self.state.lock().unwrap();
+                    let Some(ch) = state.activation_challenge.as_ref() else {
+                        return json!({"status":"REJECTED"});
+                    };
+                    if request["challengeId"].as_i64() != Some(i64::from(ch.id)) {
+                        return json!({"status":"REJECTED"});
+                    }
+                    match request["action"].as_str() {
+                        Some("cancel") => format!("ACTIVATION-CANCEL-V1:{}", ch.id),
+                        Some("retry") => format!("ACTIVATION-RETRY-V1:{}", ch.id),
+                        Some("submit") => {
+                            let Some(credentials) = request["credentials"].as_object() else {
+                                return json!({"status":"REJECTED"});
+                            };
+                            if ch.fields.is_empty() {
+                                return json!({"status":"REJECTED"});
+                            }
+                            let mut line = format!("ACTIVATION-CREDENTIALS-V1:{}", ch.id);
+                            for field in &ch.fields {
+                                let Some(val) = credentials
+                                    .get(field)
+                                    .and_then(Value::as_str)
+                                    .filter(|v| !v.is_empty() && v.len() <= 4096)
+                                else {
+                                    return json!({"status":"REJECTED"});
+                                };
+                                line.push(':');
+                                line.push_str(field);
+                                line.push('=');
+                                line.push_str(&crate::b64::encode(val.as_bytes()));
+                            }
+                            line
+                        }
+                        _ => return json!({"status":"REJECTED"}),
+                    }
+                };
+                let result = self.send(&envelope);
+                if result["status"] == "QUEUED" {
+                    let mut state = self.state.lock().unwrap();
+                    state.activation_challenge = None;
+                    state.phase = "ACTIVATING".into();
+                }
+                result
+            }
             Some("retryActivation") => {
                 let state = self.state.lock().unwrap();
                 if state.pair_id.is_none()
@@ -418,6 +868,227 @@ impl LinuxBackend {
                 }
                 drop(state);
                 self.send("RETRY_ACTIVATION")
+            }
+            Some(method @ ("sendBulletin" | "removeBulletin")) => {
+                // Local bulletin relay: payload is an already-encoded
+                // BulletinDistributorCodec request; the JVM decodes and
+                // validates it. QUEUED is a local queue receipt only.
+                let Some(payload) = request_payload(&request).filter(|p| bulletin_payload(p))
+                else {
+                    return json!({"status":"INVALID_REQUEST"});
+                };
+                if self.child.is_none() || !self.state.lock().unwrap().ready {
+                    return json!({"status":"WATCH_NOT_READY"});
+                }
+                let prefix = if method == "sendBulletin" {
+                    "SEND_BULLETIN"
+                } else {
+                    "REMOVE_BULLETIN"
+                };
+                self.send(&format!("{prefix}:{payload}"))
+            }
+            Some("sendSectionInfo") => {
+                let Some(payload) = request_payload(&request).filter(|p| {
+                    validated_base64_payload(
+                        p,
+                        SET_SECTION_INFO_MAX_B64,
+                        SET_SECTION_INFO_MAX_BYTES,
+                    )
+                }) else {
+                    return json!({"status":"INVALID_REQUEST"});
+                };
+                if self.child.is_none() || !self.state.lock().unwrap().ready {
+                    return json!({"status":"WATCH_NOT_READY"});
+                }
+                self.send(&format!("SEND_SECTION_INFO:{payload}"))
+            }
+            Some("sendBulletinSettings") => {
+                let Some(proto_type) = request["type"]
+                    .as_u64()
+                    .and_then(|n| u16::try_from(n).ok())
+                    .filter(|t| (19..=23).contains(t))
+                else {
+                    return json!({"status":"INVALID_REQUEST"});
+                };
+                let Some(payload) = request_payload(&request).filter(|p| {
+                    validated_base64_payload(
+                        p,
+                        BULLETIN_SETTINGS_MAX_B64,
+                        BULLETIN_SETTINGS_MAX_BYTES,
+                    )
+                }) else {
+                    return json!({"status":"INVALID_REQUEST"});
+                };
+                if self.child.is_none() || !self.state.lock().unwrap().ready {
+                    return json!({"status":"WATCH_NOT_READY"});
+                }
+                self.send(&format!("SEND_BULLETIN_SETTINGS:{proto_type}:{payload}"))
+            }
+            Some("sendNotification") => {
+                let Ok(section_id) =
+                    optional_notification_text(request.get("sectionId"), DEFAULT_TEST_SECTION_ID, 256, 256, false)
+                else {
+                    return json!({"status":"REJECTED"});
+                };
+                if !section_id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+                {
+                    return json!({"status":"REJECTED"});
+                }
+                let Ok(section_name) = optional_notification_text(
+                    request.get("sectionDisplayName"),
+                    DEFAULT_TEST_SECTION_NAME,
+                    256,
+                    512,
+                    false,
+                ) else {
+                    return json!({"status":"REJECTED"});
+                };
+                let Ok(title) =
+                    optional_notification_text(request.get("title"), DEFAULT_TEST_TITLE, 512, 1024, false)
+                else {
+                    return json!({"status":"REJECTED"});
+                };
+                let Ok(message) =
+                    optional_notification_text(request.get("message"), DEFAULT_TEST_MESSAGE, 2048, 4096, true)
+                else {
+                    return json!({"status":"REJECTED"});
+                };
+                let epoch = {
+                    let state = self.state.lock().unwrap();
+                    if self.child.is_none() || !state.ready {
+                        return json!({"status":"UNAVAILABLE"});
+                    }
+                    let Some(epoch) = state.transport_epoch.as_deref().filter(|e| token(e)) else {
+                        return json!({"status":"UNAVAILABLE"});
+                    };
+                    epoch.to_owned()
+                };
+                let request_id = generate_uuid_v4();
+                let line = format!(
+                    "DESKTOP_COMMAND_V1:{epoch}:{request_id}:SEND_TEST_BULLETIN:{}:{}:{}:{}",
+                    crate::b64::encode(section_id.as_bytes()),
+                    crate::b64::encode(section_name.as_bytes()),
+                    crate::b64::encode(title.as_bytes()),
+                    crate::b64::encode(message.as_bytes()),
+                );
+                let result = self.send(&line);
+                if result["status"] == "QUEUED" {
+                    json!({"status":"QUEUED","requestId":request_id})
+                } else {
+                    result
+                }
+            }
+            Some("bulletinStatus") => {
+                let state = self.state.lock().unwrap();
+                let mut res = json!({
+                    "status":"OK",
+                    "phase":state.phase,
+                    "watchReady":self.child.is_some() && state.ready,
+                    "lastLightsObservedMs":state.last_lights_observed_ms.unwrap_or(0),
+                    "diagnostics":state.notification_diagnostics,
+                    "recentActions":state.recent_bulletin_actions.iter().cloned().collect::<Vec<_>>(),
+                    "recentSettings":state.recent_bulletin_settings.iter().cloned().collect::<Vec<_>>(),
+                });
+                if let Some(played) = state.last_lights_played {
+                    res["lastLightsPlayed"] = json!(played);
+                }
+                res
+            }
+            Some("notificationDiagnostics") => {
+                let state = self.state.lock().unwrap();
+                let mut res = json!({
+                    "status":"OK",
+                    "entries":state.notification_diagnostics,
+                    "lastLightsObservedMs":state.last_lights_observed_ms.unwrap_or(0),
+                });
+                if let Some(played) = state.last_lights_played {
+                    res["lastLightsPlayed"] = json!(played);
+                }
+                res
+            }
+            Some("healthStatus") => {
+                let (phase, ready, pair_id) = {
+                    let state = self.state.lock().unwrap();
+                    (state.phase.clone(), state.ready, state.pair_id.clone())
+                };
+                let health = self
+                    .health
+                    .read(&self.state_dir, pair_id.as_deref(), false)
+                    .unwrap_or(Value::Null);
+                json!({"status":"OK","phase":phase,
+                    "watchReady":self.child.is_some() && ready,
+                    "health":health})
+            }
+            Some(
+                method @ ("pullHealth"
+                | "backfillHealthHistory"
+                | "startLiveHeartRate"
+                | "stopLiveHeartRate"
+                | "triggerHeartRateMeasurement"),
+            ) => {
+                if self.child.is_none() || !self.state.lock().unwrap().ready {
+                    return json!({"status":"WATCH_NOT_READY"});
+                }
+                let (wire_cmd, ok_status) = match method {
+                    "pullHealth" => ("PULL_HEALTH", "QUEUED"),
+                    "backfillHealthHistory" => ("BACKFILL_HEALTH_HISTORY", "QUEUED"),
+                    "startLiveHeartRate" => ("START_LIVE_HEART_RATE", "STARTED"),
+                    "stopLiveHeartRate" => ("STOP_LIVE_HEART_RATE", "STOPPED"),
+                    "triggerHeartRateMeasurement" => ("TRIGGER_HEART_RATE_MEASUREMENT", "SENT"),
+                    _ => unreachable!(),
+                };
+                let result = self.send(wire_cmd);
+                if result["status"] == "QUEUED" {
+                    json!({"status": ok_status})
+                } else {
+                    result
+                }
+            }
+            Some("unpairWatch") => {
+                if self.child.is_some() {
+                    return json!({"status":"BUSY"});
+                }
+                let mut state = self.state.lock().unwrap();
+                let expected = request["pairId"].as_str();
+                if let (Some(actual), Some(exp)) = (state.pair_id.as_deref(), expected)
+                    && !exp.is_empty()
+                    && actual != exp
+                {
+                    return json!({"status":"REJECTED"});
+                }
+                let identity_dir = self.state_dir.join("identity");
+                for name in [
+                    "pair-public.json",
+                    "pairing.sealed",
+                    "bond.sealed",
+                    "owner-confirmed.sealed",
+                ] {
+                    let path = identity_dir.join(name);
+                    if let Ok(meta) = std::fs::symlink_metadata(&path)
+                        && meta.is_file()
+                    {
+                        let _ = std::fs::remove_file(&path);
+                    }
+                }
+                state.pair_id = None;
+                state.pairing_strategy = None;
+                state.product = None;
+                state.activated = false;
+                state.verified = false;
+                state.ready = false;
+                state.phase = "IDLE".into();
+                state.update = None;
+                state.about = None;
+                state.clear_device_properties();
+                state.clear_sysdiagnose_inventory();
+                state.clear_watch_settings();
+                state.clear_notification_state();
+                state.activation_challenge = None;
+                state.transport_epoch = None;
+                state.pending_initial_about_epoch = None;
+                json!({"status":"APPLIED"})
             }
             Some("stop") => {
                 self.resume_after_stop = false;
@@ -432,6 +1103,281 @@ impl LinuxBackend {
         }
     }
 }
+fn parse_strategy_request(request: &Value) -> Result<Vec<u8>, &'static str> {
+    let include_legacy = match request.get("includeLegacy") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(flag)) => Some(*flag),
+        Some(_) => return Err("REJECTED"),
+    };
+    match request.get("strategies") {
+        None | Some(Value::Null) => {
+            if include_legacy == Some(true) {
+                Ok(vec![4, 3, 2, 1])
+            } else {
+                Ok(vec![4])
+            }
+        }
+        Some(value) => parse_strategies(value),
+    }
+}
+
+fn parse_strategies(value: &Value) -> Result<Vec<u8>, &'static str> {
+    match value {
+        Value::Null => Ok(vec![4]),
+        Value::Array(items) if !items.is_empty() && items.len() <= 4 => {
+            let mut strategies = Vec::with_capacity(items.len());
+            for item in items {
+                let Some(strategy) = item
+                    .as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .filter(|&n| (1..=4).contains(&n))
+                else {
+                    return Err("REJECTED");
+                };
+                if strategies.contains(&strategy) {
+                    return Err("REJECTED");
+                }
+                strategies.push(strategy);
+            }
+            Ok(strategies)
+        }
+        _ => Err("REJECTED"),
+    }
+}
+
+fn host_mode_args(resume: bool, strategies: &[u8]) -> Vec<String> {
+    if resume {
+        return vec!["resume".into()];
+    }
+    if strategies.is_empty() || strategies == [4] {
+        return vec!["pair".into()];
+    }
+    let csv = strategies
+        .iter()
+        .map(u8::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    vec!["pair".into(), format!("--strategies={csv}")]
+}
+
+fn strategy_capabilities() -> Value {
+    json!([
+        {"id": 4, "slug": "network_relay", "watchOsRange": "watchOS 9+", "experimental": false, "defaultEnabled": true, "maturity": "production", "watchOs": "watchOS 9+"},
+        {"id": 3, "slug": "direct_ipsec_legacy", "watchOsRange": "watchOS 6-10", "experimental": true, "defaultEnabled": false, "maturity": "experimental", "watchOs": "watchOS 6-10"},
+        {"id": 2, "slug": "sequential_legacy", "watchOsRange": "watchOS 3-5", "experimental": true, "defaultEnabled": false, "maturity": "experimental", "watchOs": "watchOS 3-5"},
+        {"id": 1, "slug": "simultaneous_legacy", "watchOsRange": "watchOS 1-3", "experimental": true, "defaultEnabled": false, "maturity": "experimental", "watchOs": "watchOS 1-3"}
+    ])
+}
+
+/// Mirrors OperationalCommandPolicy: one stdin line of standard base64.
+fn bulletin_payload(payload: &str) -> bool {
+    let body = payload.trim_end_matches('=');
+    !body.is_empty()
+        && payload.len() <= 179_000
+        && payload.len() - body.len() <= 2
+        && body
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+}
+
+fn request_payload(request: &Value) -> Option<&str> {
+    match (request.get("payloadBase64"), request.get("payload")) {
+        (Some(v), None) | (None, Some(v)) => v.as_str(),
+        (Some(a), Some(b)) => {
+            let a = a.as_str()?;
+            let b = b.as_str()?;
+            (a == b).then_some(a)
+        }
+        (None, None) => None,
+    }
+}
+
+fn validated_base64_payload(payload: &str, max_b64_len: usize, max_decoded_bytes: usize) -> bool {
+    if payload.is_empty() || payload.len() > max_b64_len {
+        return false;
+    }
+    let Some(mut decoded) = crate::b64::decode(payload) else {
+        return false;
+    };
+    let valid = !decoded.is_empty() && decoded.len() <= max_decoded_bytes;
+    decoded.fill(0);
+    valid
+}
+
+fn optional_notification_text(
+    raw: Option<&Value>,
+    default_value: &str,
+    max_chars: usize,
+    max_bytes: usize,
+    allow_newlines: bool,
+) -> Result<String, ()> {
+    match raw {
+        None | Some(Value::Null) => Ok(default_value.to_owned()),
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                return Ok(default_value.to_owned());
+            }
+            if trimmed.len() > max_bytes || trimmed.chars().count() > max_chars {
+                return Err(());
+            }
+            if trimmed
+                .chars()
+                .any(|c| c == '\0' || (c.is_control() && !(allow_newlines && c == '\n')))
+            {
+                return Err(());
+            }
+            Ok(trimmed.to_owned())
+        }
+        Some(_) => Err(()),
+    }
+}
+fn is_valid_update_build(build: &str) -> bool {
+    let bytes = build.as_bytes();
+    let mut idx = 0;
+    let digits1_start = idx;
+    while idx < bytes.len() && bytes[idx].is_ascii_digit() {
+        idx += 1;
+    }
+    if !(1..=3).contains(&(idx - digits1_start)) {
+        return false;
+    }
+    if idx >= bytes.len() || !bytes[idx].is_ascii_alphabetic() {
+        return false;
+    }
+    idx += 1;
+    let digits2_start = idx;
+    while idx < bytes.len() && bytes[idx].is_ascii_digit() {
+        idx += 1;
+    }
+    if !(1..=6).contains(&(idx - digits2_start)) {
+        return false;
+    }
+    if idx == bytes.len() {
+        return true;
+    }
+    idx + 1 == bytes.len() && bytes[idx].is_ascii_lowercase()
+}
+
+fn read_software_update_terms_file(state_dir: &std::path::Path, build: &str) -> Value {
+    use std::io::Read;
+    if !is_valid_update_build(build) {
+        return json!({"status":"REJECTED"});
+    }
+    let path = state_dir.join(format!("watch-update-terms-{build}.txt"));
+    let meta = match std::fs::symlink_metadata(&path) {
+        Ok(meta) => meta,
+        Err(_) => return json!({"status":"UNAVAILABLE"}),
+    };
+    let ft = meta.file_type();
+    if ft.is_symlink() || !ft.is_file() || meta.len() > SOFTWARE_UPDATE_TERMS_MAX_BYTES as u64 {
+        return json!({"status":"REJECTED"});
+    }
+    if meta.len() == 0 {
+        return json!({"status":"UNAVAILABLE"});
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NOFOLLOW);
+    }
+    let file = match opts.open(&path) {
+        Ok(file) => file,
+        #[cfg(target_os = "linux")]
+        Err(err) if err.raw_os_error() == Some(libc::ELOOP) => {
+            return json!({"status":"REJECTED"});
+        }
+        Err(_) => return json!({"status":"UNAVAILABLE"}),
+    };
+    if file.metadata().is_ok_and(|m| !m.file_type().is_file()) {
+        return json!({"status":"REJECTED"});
+    }
+    let cap = usize::try_from(meta.len()).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(cap);
+    if file
+        .take((SOFTWARE_UPDATE_TERMS_MAX_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
+        return json!({"status":"UNAVAILABLE"});
+    }
+    if bytes.is_empty() {
+        return json!({"status":"UNAVAILABLE"});
+    }
+    if bytes.len() > SOFTWARE_UPDATE_TERMS_MAX_BYTES {
+        return json!({"status":"REJECTED"});
+    }
+    let Ok(text) = String::from_utf8(bytes) else {
+        return json!({"status":"REJECTED"});
+    };
+    json!({"status":"OK","terms":text})
+}
+
+fn unix_now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+fn fill_random_bytes(out: &mut [u8; 16]) {
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        if let Ok(mut urandom) = std::fs::File::open("/dev/urandom")
+            && urandom.read_exact(out).is_ok()
+        {
+            return;
+        }
+    }
+    use std::{
+        collections::hash_map::RandomState,
+        hash::BuildHasher,
+        sync::atomic::{AtomicU64, Ordering},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    static FALLBACK_COUNTER: AtomicU64 = AtomicU64::new(0);
+    let seq = FALLBACK_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let hi = RandomState::new().hash_one((seq, nanos, 1u8));
+    let lo = RandomState::new().hash_one((seq, nanos, 2u8));
+    out[..8].copy_from_slice(&hi.to_be_bytes());
+    out[8..].copy_from_slice(&lo.to_be_bytes());
+}
+
+fn generate_uuid_v4() -> String {
+    let mut b = [0u8; 16];
+    fill_random_bytes(&mut b);
+    // RFC 4122 version 4, variant 1.
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        b[0],
+        b[1],
+        b[2],
+        b[3],
+        b[4],
+        b[5],
+        b[6],
+        b[7],
+        b[8],
+        b[9],
+        b[10],
+        b[11],
+        b[12],
+        b[13],
+        b[14],
+        b[15]
+    )
+}
+
 impl Drop for LinuxBackend {
     fn drop(&mut self) {
         let _ = self.send("STOP");
@@ -446,64 +1392,5 @@ impl Drop for LinuxBackend {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-
-    fn with_child(command: &mut Command) -> LinuxBackend {
-        let mut backend = LinuxBackend::new();
-        let mut child = command.stdin(Stdio::piped()).spawn().unwrap();
-        backend.input = child.stdin.take();
-        backend.child = Some(child);
-        let mut state = backend.state.lock().unwrap();
-        state.phase = "OPERATIONAL".into();
-        state.ready = true;
-        state.ids_ready = true;
-        state.pair_id = Some("4a8c08cd-7bdb-5718-b9f6-316651d517b5".into());
-        drop(state);
-        backend
-    }
-
-    #[test]
-    fn explicit_stop_reaps_worker_and_preserves_pair() {
-        let mut backend = with_child(
-            Command::new("/bin/sh").args(["-c", "read -r value; test \"$value\" = STOP"]),
-        );
-        assert_eq!(
-            backend.command(json!({"method":"selectAdapter","id":"aa:bb:cc:dd:ee:01"}))["status"],
-            "BUSY"
-        );
-        assert_eq!(
-            backend.command(json!({"method":"refreshAdapters"}))["status"],
-            "BUSY"
-        );
-        assert_eq!(
-            backend.command(json!({"method":"stop"}))["status"],
-            "QUEUED"
-        );
-        {
-            let mut state = backend.state.lock().unwrap();
-            state.observe("EVENT:SETUP_COMPLETE:operational");
-            assert!(!state.ready && !state.ids_ready);
-            assert_eq!(state.phase, "DISCONNECTING");
-        }
-        let deadline = Instant::now() + Duration::from_secs(1);
-        while backend.child.is_some() && Instant::now() < deadline {
-            backend.reap();
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert!(backend.child.is_none());
-        let state = backend.state.lock().unwrap();
-        assert_eq!(state.phase, "IDLE");
-        assert!(state.pair_id.is_some());
-    }
-
-    #[test]
-    fn expired_stop_reaps_unresponsive_worker() {
-        let mut backend = with_child(Command::new("/bin/sleep").arg("30"));
-        backend.begin_stop();
-        backend.stop_deadline = Some(Instant::now());
-        backend.reap();
-        assert!(backend.child.is_none() && backend.input.is_none());
-        assert_eq!(backend.state.lock().unwrap().phase, "IDLE");
-    }
-}
+#[path = "backend_tests.rs"]
+mod tests;

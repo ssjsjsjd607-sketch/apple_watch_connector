@@ -109,9 +109,7 @@ def main():
             parser.error("embed-windows requires --lib-dir")
         embed_windows(args.lib_dir, args.rust_target)
     elif args.target == "core":
-        # Linux worker/adapter tests require Linux processes and file semantics.
-        host_tests = () if platform.system() == "Linux" else ("--exclude", "watch-transport-linux")
-        run("cargo", "test", "--workspace", "--locked", *host_tests)
+        run("cargo", "test", "--workspace", "--locked")
         run("cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings")
     elif args.target == "android":
         env = dict(os.environ)
@@ -119,20 +117,15 @@ def main():
             if not env.get("WATCH_RELEASE_SIGNING_PROPERTIES"):
                 raise SystemExit("Set WATCH_RELEASE_SIGNING_PROPERTIES to an external signing properties file")
             env["WATCH_DISTRIBUTION_RELEASE"] = "1"
-        run("./gradlew", ":app:assembleRelease", cwd=ROOT / "apple-watch-bridge", env=env)
+        gradlew = str(ROOT / "apple-watch-bridge/gradlew.bat") if platform.system() == "Windows" else "./gradlew"
+        run(gradlew, ":app:assembleRelease", cwd=ROOT / "apple-watch-bridge", env=env)
         run("flutter", "build", "apk", "--release", "-t", "lib/main.dart", cwd=ROOT / "apple-watch-companion", env=env)
         if args.distribution:
+            from build_magisk_module import android_tools
             from release import audit_android
-            sdk = env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT")
-            if sdk is None:
-                properties = (ROOT / "apple-watch-bridge/local.properties").read_text(encoding="utf-8")
-                sdk = next((line.removeprefix("sdk.dir=") for line in properties.splitlines()
-                            if line.startswith("sdk.dir=")), None)
-            if sdk is None:
-                raise SystemExit("Set ANDROID_HOME to verify distribution APK signatures")
             audit_android(ROOT / "apple-watch-bridge/app/build/outputs/apk/release/app-release.apk",
                           ROOT / "apple-watch-companion/build/app/outputs/flutter-apk/app-release.apk",
-                          pathlib.Path(sdk) / "build-tools/36.1.0/apksigner")
+                          android_tools()[1])
     elif args.target == "macos":
         if platform.system() != "Darwin":
             raise SystemExit("Build macOS on macOS with Xcode installed")

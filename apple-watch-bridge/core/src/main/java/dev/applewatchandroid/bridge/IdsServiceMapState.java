@@ -22,9 +22,10 @@ final class IdsServiceMapState implements AutoCloseable {
     /*
      * identityservicesd owns two independent IDSUTunPeerServiceMap objects.
      * The incoming map is allocated locally and resolves topic-less incoming
-     * frames. The outgoing map is learned from inline topics or ServiceMap
-     * command 0x27 and is used to omit topics on outgoing frames. Numeric IDs
-     * may therefore collide across the two maps without ambiguity.
+     * frames. The outgoing map is learned ONLY from peer ServiceMap command
+     * 0x27 (peer's advertised incoming stream IDs) and is used to omit topics on
+     * outgoing frames. Numeric IDs may therefore collide across the two maps
+     * without ambiguity.
      */
     private final Map<String, Integer> incomingByService =
             new HashMap<>();
@@ -52,6 +53,11 @@ final class IdsServiceMapState implements AutoCloseable {
                     "Initial IDS stream ID must be nonzero uint16");
         }
         nextIncomingStreamId = firstIncomingStreamId;
+    }
+
+    synchronized UUID remoteInstanceId() {
+        requireUsable();
+        return remoteInstanceId;
     }
 
     synchronized void observeRemoteInstance(
@@ -156,9 +162,6 @@ final class IdsServiceMapState implements AutoCloseable {
 
             requireServiceName(
                     inlineTopic);
-            associateOutgoingMapping(
-                    inlineTopic,
-                    streamId);
             int incomingStreamId =
                     ensureIncomingMapping(
                             inlineTopic);
@@ -226,6 +229,13 @@ final class IdsServiceMapState implements AutoCloseable {
     synchronized int peerMappingCount() {
         requireUsable();
         return outgoingByService.size();
+    }
+
+    /** Returns the next monotonic incoming stream ID (safe to read even after poisoning for recovery). */
+    synchronized int nextIncomingStreamId() {
+        return nextIncomingStreamId >= 1 && nextIncomingStreamId <= MAX_STREAM_ID
+                ? nextIncomingStreamId
+                : APPLE_FIRST_STREAM_ID;
     }
 
     private int ensureIncomingMapping(

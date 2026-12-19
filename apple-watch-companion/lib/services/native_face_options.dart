@@ -17,7 +17,9 @@ abstract final class NativeFaceOptions {
 
   static String? family(NativeWatchFace face) => face.bundle.isNotEmpty
       ? 'bundle:${face.bundle}'
-      : NativeWatchFaceArchive.familyIdentity(face.configuration ?? {});
+      : NativeWatchFaceArchive.familyIdentity(
+          face.cachedConfiguration ?? const {},
+        );
   static NativeFaceTemplate? profile(NativeWatchFace face) =>
       NativeFaceGallery.profile(family(face));
   static List<String> slotNames(NativeWatchFace face) =>
@@ -62,6 +64,28 @@ abstract final class NativeFaceOptions {
         'center' => Strings.current.nativeFaceCenter,
         _ => slot,
       };
+
+  /// Internal NanoTimeKit complication families (100=date, 101=monogram,
+  /// 104=internal large utility, 106=subdial-top) that watchOS never publishes
+  /// through the WidgetComplications catalog.
+  static const Set<int> internalOnlyFamilies = {100, 101, 104, 106};
+
+  /// True when a slot declares one or more families and every declared family
+  /// is internal-only (no published provider family). Mixed slots such as
+  /// `bottom: [104, 3]` return false because family 3 accepts published
+  /// complication providers.
+  static bool isInternalOnlySlot(
+    String slot, {
+    NativeWatchFace? face,
+    NativeFaceTemplate? template,
+  }) {
+    final families = template != null
+        ? template.slotFamilies[slot]
+        : (face == null ? null : slotFamilies(face.bundle, slot, face: face));
+    return families != null &&
+        families.isNotEmpty &&
+        families.every(internalOnlyFamilies.contains);
+  }
 
   /// NTKLeghornFace._complicationSlotDescriptors, 23S303, 0x2113c4928–0x2113c49b8.
   /// The center uses a multi-family descriptor and needs separate evidence.
@@ -115,7 +139,7 @@ abstract final class NativeFaceOptions {
     for (final other in collection.faces.where(
       (v) => family(v) == family(face),
     )) {
-      final value = other.configuration?['customization'];
+      final value = other.cachedConfiguration?['customization'];
       if (value is Map && value[field] is String) {
         values.add(value[field] as String);
       }

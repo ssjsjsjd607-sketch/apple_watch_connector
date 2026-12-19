@@ -1,4 +1,7 @@
 {
+  "notificationImages": "Include Images & Stickers",
+  "nowPlayingEnabled": "Now Playing controls",
+  "weatherMapsCompass": "Weather, Maps and Compass",
   "bluetoothAdapter": "Bluetooth Adapter",
   "bluetoothController": "Bluetooth controller",
   "refreshBluetoothAdapters": "Refresh Adapters",
@@ -18,18 +21,42 @@
   "opticalNoMatch": "No pairing animation found. Point the camera at your Watch and try again.",
   "opticalRecognizedTitle": "Apple Watch Found",
   "opticalRecognizedDetail": "Pairing code recognized for {name}. Bluetooth authentication is the next step.",
-  "@opticalRecognizedDetail": {"placeholders": {"name": {"type": "String"}}},
+  "@opticalRecognizedDetail": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "opticalReplaceDetail": "Code recognized for {name}. Your Watch must be waiting for a new pair. The previous encrypted pair will be backed up before replacement.",
-  "@opticalReplaceDetail": {"placeholders": {"name": {"type": "String"}}},
+  "@opticalReplaceDetail": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "opticalReplacePair": "Replace Saved Pair",
   "opticalStartPairing": "Pair Watch",
   "opticalAnalyzedFrames": "{count} frames analyzed",
-  "@opticalAnalyzedFrames": {"placeholders": {"count": {"type": "int"}}},
+  "@opticalAnalyzedFrames": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "opticalPairingLab": "Optical Pairing Lab",
   "opticalCaptureHint": "Keep the pairing animation inside the frame. Capture a short sample to test the optical decoder. Recognition is not yet enabled. The sample is deleted when you leave this screen.",
   "opticalCameraError": "Camera capture failed. Check camera permission and try again.",
   "opticalFrames": "{count} frames captured",
-  "@opticalFrames": {"placeholders": {"count": {"type": "int"}}},
+  "@opticalFrames": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "opticalCapture": "Capture Sample",
   "opticalRetry": "Try Again",
   "opticalStopCapture": "Stop Capture",
@@ -40,9 +67,9 @@
   "featureNotSupported": "Not supported yet",
   "phoneFindFeature": "Find Phone",
   "ok": "OK",
-  "@ok": {"description": "Dismiss an informational dialog."},
-  "digitalCrownTimeTravel": "DIGITAL CROWN / TIME TRAVEL",
-  "@digitalCrownTimeTravel": {"description": "Caption above the face preview time slider."},
+  "@ok": {
+    "description": "Dismiss an informational dialog."
+  },
   "rightWrist": "Right wrist",
   "@rightWrist": {
     "description": "Application UI text."
@@ -63,88 +90,32 @@
   "@workout": {
     "description": "Application UI text."
   },
-  "trackActivityHeartRatePowerZonesAndGpsRoutes": "Track activity, heart rate, power zones, and GPS routes.",
-  "@trackActivityHeartRatePowerZonesAndGpsRoutes": {
-    "description": "Application UI text."
-  },
   "activity": "Activity",
   "@activity": {
-    "description": "Application UI text."
-  },
-  "moveExerciseAndStandRings": "Move, Exercise, and Stand rings.",
-  "@moveExerciseAndStandRings": {
     "description": "Application UI text."
   },
   "heartRate": "Heart Rate",
   "@heartRate": {
     "description": "Application UI text."
   },
-  "heartRateMeasurementsAndAlerts": "Heart rate measurements and alerts.",
-  "@heartRateMeasurementsAndAlerts": {
-    "description": "Application UI text."
-  },
-  "compassWaypoints": "Compass & Waypoints",
-  "@compassWaypoints": {
-    "description": "Application UI text."
-  },
-  "elevationInclineCoordinatesAndBacktrackRoutes": "Elevation, incline, coordinates, and Backtrack routes.",
-  "@elevationInclineCoordinatesAndBacktrackRoutes": {
-    "description": "Application UI text."
-  },
   "music": "Music",
   "@music": {
-    "description": "Application UI text."
-  },
-  "streamAudioAndControlPlayback": "Stream audio and control playback.",
-  "@streamAudioAndControlPlayback": {
     "description": "Application UI text."
   },
   "messages": "Messages",
   "@messages": {
     "description": "Application UI text."
   },
-  "sendAndReceiveMessagesUseDictationAndQuickReplies": "Send and receive messages, use dictation and quick replies.",
-  "@sendAndReceiveMessagesUseDictationAndQuickReplies": {
-    "description": "Application UI text."
-  },
   "phone": "Phone",
   "@phone": {
-    "description": "Application UI text."
-  },
-  "callsOverBluetoothOrCellular": "Calls over Bluetooth or cellular.",
-  "@callsOverBluetoothOrCellular": {
     "description": "Application UI text."
   },
   "weather": "Weather",
   "@weather": {
     "description": "Application UI text."
   },
-  "forecastsUvIndexPrecipitationAndWind": "Forecasts, UV index, precipitation, and wind.",
-  "@forecastsUvIndexPrecipitationAndWind": {
-    "description": "Application UI text."
-  },
   "maps": "Maps",
   "@maps": {
-    "description": "Application UI text."
-  },
-  "turnByTurnDirectionsWithHapticFeedback": "Turn-by-turn directions with haptic feedback.",
-  "@turnByTurnDirectionsWithHapticFeedback": {
-    "description": "Application UI text."
-  },
-  "noise": "Noise",
-  "@noise": {
-    "description": "Application UI text."
-  },
-  "monitorAmbientNoiseLevelsInDecibels": "Monitor ambient noise levels in decibels.",
-  "@monitorAmbientNoiseLevelsInDecibels": {
-    "description": "Application UI text."
-  },
-  "naturalTitanium": "Natural Titanium",
-  "@naturalTitanium": {
-    "description": "Application UI text."
-  },
-  "message49Mm": "49 mm",
-  "@message49Mm": {
     "description": "Application UI text."
   },
   "battery": "Battery",
@@ -227,30 +198,6 @@
       }
     }
   },
-  "pointTheCameraAtYourAppleWatchScreen": "Point the camera at your Apple Watch screen",
-  "@pointTheCameraAtYourAppleWatchScreen": {
-    "description": "Application UI text."
-  },
-  "enterThe6DigitCodeShownOnYourWatch": "Enter the 6-digit code shown on your watch",
-  "@enterThe6DigitCodeShownOnYourWatch": {
-    "description": "Application UI text."
-  },
-  "waitingForBridgeConfirmation": "Waiting for Bridge confirmation…",
-  "@waitingForBridgeConfirmation": {
-    "description": "Application UI text."
-  },
-  "setupConfirmedByTheWatch": "Setup confirmed by the watch",
-  "@setupConfirmedByTheWatch": {
-    "description": "Application UI text."
-  },
-  "setupIsNotConfirmedYetAppleWatchBridgeIs": "Setup is not confirmed yet. Apple Watch Bridge is still setting up the watch.",
-  "@setupIsNotConfirmedYetAppleWatchBridgeIs": {
-    "description": "Application UI text."
-  },
-  "noSetupConfirmationFromBridge": "No setup confirmation from Bridge",
-  "@noSetupConfirmationFromBridge": {
-    "description": "Application UI text."
-  },
   "discover": "Discover",
   "@discover": {
     "description": "Application UI text."
@@ -279,27 +226,11 @@
   "@doubleTapDigitalCrownAndActionButton": {
     "description": "Application UI text."
   },
-  "healthWorkouts": "Health & Workouts",
-  "@healthWorkouts": {
-    "description": "Application UI text."
-  },
-  "setUpHeartRateZonesGpsRoutesAndActivity": "Set up heart rate zones, GPS routes, and Activity rings",
-  "@setUpHeartRateZonesGpsRoutesAndActivity": {
-    "description": "Application UI text."
-  },
-  "compassBacktrack": "Compass & Backtrack",
-  "@compassBacktrack": {
-    "description": "Application UI text."
-  },
-  "navigateWithoutAnInternetConnection": "Navigate without an internet connection",
-  "@navigateWithoutAnInternetConnection": {
-    "description": "Application UI text."
-  },
   "notificationMirroring": "Notification Mirroring",
   "@notificationMirroring": {
     "description": "Application UI text."
   },
-  "setUpSmsCallsAndMessagingApps": "Set up SMS, calls, and messaging apps",
+  "setUpSmsCallsAndMessagingApps": "Choose which apps mirror alerts to your watch",
   "@setUpSmsCallsAndMessagingApps": {
     "description": "Application UI text."
   },
@@ -307,19 +238,15 @@
   "@resources": {
     "description": "Application UI text."
   },
-  "appleWatchUserGuide": "Apple Watch User Guide",
-  "@appleWatchUserGuide": {
-    "description": "Application UI text."
-  },
   "halSupportDiagnostics": "HAL Support & Diagnostics",
   "@halSupportDiagnostics": {
     "description": "Application UI text."
   },
-  "appleWatchUltra2Controls": "Apple Watch Ultra 2 Controls",
+  "appleWatchUltra2Controls": "Apple Watch Controls",
   "@appleWatchUltra2Controls": {
     "description": "Application UI text."
   },
-  "useDoubleTapTheDigitalCrownAndTheOrange": "Use Double Tap, the Digital Crown, and the orange Action Button.",
+  "useDoubleTapTheDigitalCrownAndTheOrange": "Use Double Tap, the Digital Crown, and the Action button (Ultra models).",
   "@useDoubleTapTheDigitalCrownAndTheOrange": {
     "description": "Application UI text."
   },
@@ -367,10 +294,6 @@
   "@reset": {
     "description": "Application UI text."
   },
-  "colorPalette": "COLOR PALETTE",
-  "@colorPalette": {
-    "description": "Application UI text."
-  },
   "nightMode": "Night Mode",
   "@nightMode": {
     "description": "Application UI text."
@@ -379,58 +302,16 @@
   "@bezelStyle": {
     "description": "Application UI text."
   },
-  "elevationIncline": "Elevation / Incline",
-  "@elevationIncline": {
-    "description": "Application UI text."
-  },
   "seconds": "Seconds",
   "@seconds": {
-    "description": "Application UI text."
-  },
-  "noBezel": "No Bezel",
-  "@noBezel": {
-    "description": "Application UI text."
-  },
-  "complicationsTapToChange": "COMPLICATIONS (TAP TO CHANGE)",
-  "@complicationsTapToChange": {
-    "description": "Application UI text."
-  },
-  "saveLayoutOnPhone": "Save Layout on Phone",
-  "@saveLayoutOnPhone": {
     "description": "Application UI text."
   },
   "exportWatchfacePackage": "Export .watchface Package",
   "@exportWatchfacePackage": {
     "description": "Application UI text."
   },
-  "chooseAComplicationFor": "Choose a complication for {value0}",
-  "@chooseAComplicationFor": {
-    "description": "Application UI text.",
-    "placeholders": {
-      "value0": {
-        "type": "String"
-      }
-    }
-  },
   "cancel": "Cancel",
   "@cancel": {
-    "description": "Application UI text."
-  },
-  "watchfaceGeneratedSuccessfully": ".watchface generated successfully",
-  "@watchfaceGeneratedSuccessfully": {
-    "description": "Application UI text."
-  },
-  "createdAnAppleWatchPackageBytes": "Created an Apple Watch package ({value0} bytes). ",
-  "@createdAnAppleWatchPackageBytes": {
-    "description": "Application UI text.",
-    "placeholders": {
-      "value0": {
-        "type": "String"
-      }
-    }
-  },
-  "includesFacePlistMetadataPlistAndSlotConfiguration": "Includes Face.plist, metadata.plist, and slot configuration.",
-  "@includesFacePlistMetadataPlistAndSlotConfiguration": {
     "description": "Application UI text."
   },
   "topSubdial": "Top Subdial",
@@ -467,43 +348,6 @@
   },
   "import": "Import",
   "@import": {
-    "description": "Application UI text."
-  },
-  "onlineGallery": "Online Gallery",
-  "@onlineGallery": {
-    "description": "Application UI text."
-  },
-  "downloadedFromTheAppleWatchFaceCatalogServer": "Downloaded from the Apple Watch Face catalog server.",
-  "@downloadedFromTheAppleWatchFaceCatalogServer": {
-    "description": "Application UI text."
-  },
-  "importedWayfinder": "Imported Wayfinder",
-  "@importedWayfinder": {
-    "description": "Application UI text."
-  },
-  "importAppleWatchFace": "Import Apple Watch Face",
-  "@importAppleWatchFace": {
-    "description": "Application UI text."
-  },
-  "loadAWatchfacePackageZipWithFacePlist": "Load a .watchface package (ZIP with Face.plist)",
-  "@loadAWatchfacePackageZipWithFacePlist": {
-    "description": "Application UI text."
-  },
-  "watchFaceImported": "Watch face imported!",
-  "@watchFaceImported": {
-    "description": "Application UI text."
-  },
-  "layoutSavedOnYourPhone": "Layout “{value0}” saved on your phone.",
-  "@layoutSavedOnYourPhone": {
-    "description": "Application UI text.",
-    "placeholders": {
-      "value0": {
-        "type": "String"
-      }
-    }
-  },
-  "importSampleWatchface": "Import Sample .watchface",
-  "@importSampleWatchface": {
     "description": "Application UI text."
   },
   "myWatch": "My Watch",
@@ -570,14 +414,6 @@
   "@userApps": {
     "description": "Application UI text."
   },
-  "actionButton": "Action Button",
-  "@actionButton": {
-    "description": "Application UI text."
-  },
-  "quickAccessToWorkoutsWaypointsTheStopwatchAndThe": "Quick access to workouts, waypoints, the stopwatch, and the safety siren.",
-  "@quickAccessToWorkoutsWaypointsTheStopwatchAndThe": {
-    "description": "Application UI text."
-  },
   "action": "ACTION",
   "@action": {
     "description": "Application UI text."
@@ -586,28 +422,12 @@
   "@stopwatch": {
     "description": "Application UI text."
   },
-  "compassWaypoint": "Compass Waypoint",
-  "@compassWaypoint": {
-    "description": "Application UI text."
-  },
   "backtrack": "Backtrack",
   "@backtrack": {
     "description": "Application UI text."
   },
-  "diveDepth": "Dive & Depth",
-  "@diveDepth": {
-    "description": "Application UI text."
-  },
   "flashlight": "Flashlight",
   "@flashlight": {
-    "description": "Application UI text."
-  },
-  "safetySiren": "SAFETY SIREN",
-  "@safetySiren": {
-    "description": "Application UI text."
-  },
-  "holdTheActionButtonOnAppleWatchUltraTo": "Hold the Action Button on Apple Watch Ultra to play an 86-decibel alarm audible from up to 180 meters away.",
-  "@holdTheActionButtonOnAppleWatchUltraTo": {
     "description": "Application UI text."
   },
   "holdForSiren": "Hold for Siren",
@@ -626,14 +446,6 @@
       }
     }
   },
-  "showAppOnAppleWatch": "Show App on Apple Watch",
-  "@showAppOnAppleWatch": {
-    "description": "Application UI text."
-  },
-  "displayBrightness": "Display & Brightness",
-  "@displayBrightness": {
-    "description": "Application UI text."
-  },
   "brightness": "BRIGHTNESS",
   "@brightness": {
     "description": "Application UI text."
@@ -646,18 +458,6 @@
   "@boldText": {
     "description": "Application UI text."
   },
-  "keepTheWatchFaceAndAppInformationVisibleWhen": "Keep the watch face and app information visible when your wrist is down.",
-  "@keepTheWatchFaceAndAppInformationVisibleWhen": {
-    "description": "Application UI text."
-  },
-  "alwaysOn": "Always On",
-  "@alwaysOn": {
-    "description": "Application UI text."
-  },
-  "wristRaise": "WRIST RAISE",
-  "@wristRaise": {
-    "description": "Application UI text."
-  },
   "wakeOnWristRaise": "Wake on Wrist Raise",
   "@wakeOnWristRaise": {
     "description": "Application UI text."
@@ -666,52 +466,12 @@
   "@wakeDuration": {
     "description": "Application UI text."
   },
-  "message70Seconds": "70 seconds",
-  "@message70Seconds": {
-    "description": "Application UI text."
-  },
-  "message15Seconds": "15 seconds",
-  "@message15Seconds": {
-    "description": "Application UI text."
-  },
-  "screenWakeDurationOnTap": "Screen Wake Duration on Tap",
-  "@screenWakeDurationOnTap": {
-    "description": "Application UI text."
-  },
-  "emergencySos": "Emergency SOS",
-  "@emergencySos": {
-    "description": "Application UI text."
-  },
   "fallDetection": "FALL DETECTION",
   "@fallDetection": {
     "description": "Application UI text."
   },
-  "ifAppleWatchDetectsAHardFallAndYou": "If Apple Watch detects a hard fall and you remain immobile for about a minute, it gives a haptic alert, sounds an alarm, and contacts emergency services.",
-  "@ifAppleWatchDetectsAHardFallAndYou": {
-    "description": "Application UI text."
-  },
-  "fallDetection2": "Fall Detection",
-  "@fallDetection2": {
-    "description": "Application UI text."
-  },
   "crashDetection": "CRASH DETECTION",
   "@crashDetection": {
-    "description": "Application UI text."
-  },
-  "afterASevereCarCrashAppleWatchShowsThe": "After a severe car crash, Apple Watch shows the emergency call slider and automatically calls emergency services after 20 seconds.",
-  "@afterASevereCarCrashAppleWatchShowsThe": {
-    "description": "Application UI text."
-  },
-  "crashDetection2": "Crash Detection",
-  "@crashDetection2": {
-    "description": "Application UI text."
-  },
-  "medicalInformation": "MEDICAL INFORMATION",
-  "@medicalInformation": {
-    "description": "Application UI text."
-  },
-  "setUpMedicalId": "Set Up Medical ID",
-  "@setUpMedicalId": {
     "description": "Application UI text."
   },
   "softwareUpdate": "Software Update",
@@ -742,28 +502,8 @@
   "@off": {
     "description": "Application UI text."
   },
-  "connectivity": "CONNECTIVITY",
-  "@connectivity": {
-    "description": "Application UI text."
-  },
   "airplaneMode": "Airplane Mode",
   "@airplaneMode": {
-    "description": "Application UI text."
-  },
-  "resetUnpair": "Reset & Unpair",
-  "@resetUnpair": {
-    "description": "Application UI text."
-  },
-  "unpairAppleWatch": "Unpair Apple Watch",
-  "@unpairAppleWatch": {
-    "description": "Application UI text."
-  },
-  "allDataWatchFacesAndSettingsWillBeErased": "All data, watch faces, and settings will be erased from the device.",
-  "@allDataWatchFacesAndSettingsWillBeErased": {
-    "description": "Application UI text."
-  },
-  "unpair": "Unpair",
-  "@unpair": {
     "description": "Application UI text."
   },
   "activityHealth": "Activity & Health",
@@ -913,16 +653,8 @@
   "@disconnected": {
     "description": "Application UI text."
   },
-  "soundsHaptics": "Sounds & Haptics",
-  "@soundsHaptics": {
-    "description": "Application UI text."
-  },
   "notifications": "Notifications",
   "@notifications": {
-    "description": "Application UI text."
-  },
-  "passcode": "Passcode",
-  "@passcode": {
     "description": "Application UI text."
   },
   "installedOnAppleWatch": "INSTALLED ON APPLE WATCH",
@@ -937,140 +669,36 @@
   "@hidden": {
     "description": "Application UI text."
   },
-  "manageConnectedWatches": "Manage connected watches",
-  "@manageConnectedWatches": {
-    "description": "Application UI text."
-  },
-  "addAppleWatch": "Add Apple Watch",
-  "@addAppleWatch": {
-    "description": "Application UI text."
-  },
   "notificationIndicator": "Notification Indicator",
   "@notificationIndicator": {
-    "description": "Application UI text."
-  },
-  "showsARedDotAtTheTopOfThe": "Shows a red dot at the top of the watch face when you have unread notifications.",
-  "@showsARedDotAtTheTopOfThe": {
     "description": "Application UI text."
   },
   "notificationPrivacy": "Notification Privacy",
   "@notificationPrivacy": {
     "description": "Application UI text."
   },
-  "hideNotificationDetailsUntilYouTapTheScreen": "Hide notification details until you tap the screen.",
-  "@hideNotificationDetailsUntilYouTapTheScreen": {
-    "description": "Application UI text."
-  },
-  "notificationSummary": "Notification Summary",
-  "@notificationSummary": {
-    "description": "Application UI text."
-  },
   "mirrorPhoneAlerts": "MIRROR PHONE ALERTS",
   "@mirrorPhoneAlerts": {
-    "description": "Application UI text."
-  },
-  "forwardAlertsFromTheseAppsToAppleWatchWith": "Forward alerts from these apps to Apple Watch with haptic feedback.",
-  "@forwardAlertsFromTheseAppsToAppleWatchWith": {
-    "description": "Application UI text."
-  },
-  "messagesSmsRcs": "Messages (SMS & RCS)",
-  "@messagesSmsRcs": {
-    "description": "Application UI text."
-  },
-  "phoneCalls": "Phone & Calls",
-  "@phoneCalls": {
     "description": "Application UI text."
   },
   "mail": "Mail",
   "@mail": {
     "description": "Application UI text."
   },
-  "calendarReminders": "Calendar & Reminders",
-  "@calendarReminders": {
-    "description": "Application UI text."
-  },
-  "bankingApps": "Banking Apps",
-  "@bankingApps": {
-    "description": "Application UI text."
-  },
-  "bulletinRelayTest": "BULLETIN RELAY TEST",
-  "@bulletinRelayTest": {
-    "description": "Application UI text."
-  },
-  "sendATestNotificationToAppleWatchOverThe": "Send a test notification to Apple Watch over the secure com.apple.private.alloy.bulletindistributor IDS channel.",
-  "@sendATestNotificationToAppleWatchOverThe": {
-    "description": "Application UI text."
-  },
   "sendTestNotification": "Send Test Notification",
   "@sendTestNotification": {
-    "description": "Application UI text."
-  },
-  "simulatedTelegramSmsWithTapticFeedback": "Simulated Telegram / SMS with Taptic feedback",
-  "@simulatedTelegramSmsWithTapticFeedback": {
     "description": "Application UI text."
   },
   "testMessage": "Test Message",
   "@testMessage": {
     "description": "Application UI text."
   },
-  "androidAppleWatchConnectionIsWorking": "Android ↔ Apple Watch connection is working!",
-  "@androidAppleWatchConnectionIsWorking": {
-    "description": "Application UI text."
-  },
-  "notificationSent": "Notification sent",
-  "@notificationSent": {
-    "description": "Application UI text."
-  },
-  "bulletinrequestWasHandedToTheWatchProtocolStack": "BulletinRequest was handed to the watch protocol stack.",
-  "@bulletinrequestWasHandedToTheWatchProtocolStack": {
-    "description": "Application UI text."
-  },
-  "changePasscode": "Change Passcode",
-  "@changePasscode": {
-    "description": "Application UI text."
-  },
-  "simplePasscode4Digits": "Simple Passcode (4 digits)",
-  "@simplePasscode4Digits": {
-    "description": "Application UI text."
-  },
   "unlockWithPhone": "Unlock with Phone",
   "@unlockWithPhone": {
     "description": "Application UI text."
   },
-  "unlockingYourPhoneAutomaticallyUnlocksYourTrustedAppleWatch": "Unlocking your phone automatically unlocks your trusted Apple Watch when worn.",
-  "@unlockingYourPhoneAutomaticallyUnlocksYourTrustedAppleWatch": {
-    "description": "Application UI text."
-  },
   "wristDetection": "WRIST DETECTION",
   "@wristDetection": {
-    "description": "Application UI text."
-  },
-  "lockAppleWatchWhenYouTakeItOffTo": "Lock Apple Watch when you take it off to protect your data and Apple Pay cards.",
-  "@lockAppleWatchWhenYouTakeItOffTo": {
-    "description": "Application UI text."
-  },
-  "wristDetection2": "Wrist Detection",
-  "@wristDetection2": {
-    "description": "Application UI text."
-  },
-  "dataSecurity": "DATA SECURITY",
-  "@dataSecurity": {
-    "description": "Application UI text."
-  },
-  "eraseAllAppleWatchDataAfter10FailedPasscode": "Erase all Apple Watch data after 10 failed passcode attempts.",
-  "@eraseAllAppleWatchDataAfter10FailedPasscode": {
-    "description": "Application UI text."
-  },
-  "eraseData10Attempts": "Erase Data (10 attempts)",
-  "@eraseData10Attempts": {
-    "description": "Application UI text."
-  },
-  "automaticUpdates": "Automatic Updates",
-  "@automaticUpdates": {
-    "description": "Application UI text."
-  },
-  "betaUpdates": "Beta Updates",
-  "@betaUpdates": {
     "description": "Application UI text."
   },
   "checkingForUpdates": "Checking for updates…",
@@ -1093,28 +721,12 @@
   "@silentMode": {
     "description": "Application UI text."
   },
-  "hapticFeedback": "HAPTIC FEEDBACK",
-  "@hapticFeedback": {
-    "description": "Application UI text."
-  },
   "hapticAlerts": "Haptic Alerts",
   "@hapticAlerts": {
     "description": "Application UI text."
   },
-  "defaultHaptic": "Default",
-  "@defaultHaptic": {
-    "description": "Application UI text."
-  },
   "prominent": "Prominent",
   "@prominent": {
-    "description": "Application UI text."
-  },
-  "playAnAdditionalHapticBeforeANotification": "Play an additional haptic before a notification.",
-  "@playAnAdditionalHapticBeforeANotification": {
-    "description": "Application UI text."
-  },
-  "systemFeedback": "SYSTEM FEEDBACK",
-  "@systemFeedback": {
     "description": "Application UI text."
   },
   "crownHaptics": "Crown Haptics",
@@ -1127,10 +739,6 @@
   },
   "coverToMute": "Cover to Mute",
   "@coverToMute": {
-    "description": "Application UI text."
-  },
-  "coverTheDisplayWithYourPalmForAtLeast": "Cover the display with your palm for at least 3 seconds to mute an incoming call or alert.",
-  "@coverTheDisplayWithYourPalmForAtLeast": {
     "description": "Application UI text."
   },
   "watchStorage": "WATCH STORAGE",
@@ -1149,120 +757,12 @@
   "@watchContent": {
     "description": "Application UI text."
   },
-  "pointTheCamera": "Point the Camera",
-  "@pointTheCamera": {
-    "description": "Application UI text."
-  },
-  "keepAppleWatchInTheViewfinder": "Keep Apple Watch in the viewfinder",
-  "@keepAppleWatchInTheViewfinder": {
-    "description": "Application UI text."
-  },
-  "placeTheAppleWatchScreenInTheCenterOf": "Place the Apple Watch screen in the center of the frame to recognize the pairing animation automatically.",
-  "@placeTheAppleWatchScreenInTheCenterOf": {
-    "description": "Application UI text."
-  },
-  "pairAppleWatchManually": "Pair Apple Watch Manually",
-  "@pairAppleWatchManually": {
-    "description": "Application UI text."
-  },
-  "pairManually": "Pair Manually",
-  "@pairManually": {
-    "description": "Application UI text."
-  },
-  "enterThe6DigitCode": "Enter the 6-digit Code",
-  "@enterThe6DigitCode": {
-    "description": "Application UI text."
-  },
-  "tapTheIIconOnYourAppleWatchTo": "Tap the “i” icon on your Apple Watch to see the pairing code.",
-  "@tapTheIIconOnYourAppleWatchTo": {
-    "description": "Application UI text."
-  },
-  "syncComplete": "Sync complete!",
-  "@syncComplete": {
-    "description": "Application UI text."
-  },
-  "syncingAppleWatch": "Syncing Apple Watch",
-  "@syncingAppleWatch": {
-    "description": "Application UI text."
-  },
-  "setUpAppleWatch": "Set Up Apple Watch",
-  "@setUpAppleWatch": {
-    "description": "Application UI text."
-  },
-  "keepBluetoothOnAndYourWatchCloseToYour": "Keep Bluetooth on and your watch close to your phone.",
-  "@keepBluetoothOnAndYourWatchCloseToYour": {
-    "description": "Application UI text."
-  },
-  "connectAppleWatchToYourAndroidPhoneToSync": "Connect Apple Watch to your Android phone to sync notifications, calls, and workouts.",
-  "@connectAppleWatchToYourAndroidPhoneToSync": {
-    "description": "Application UI text."
-  },
   "pairAppleWatch": "Pair Apple Watch",
   "@pairAppleWatch": {
     "description": "Application UI text."
   },
-  "continueAction": "Continue",
-  "@continueAction": {
-    "description": "Application UI text."
-  },
-  "finishSetup": "Finish Setup",
-  "@finishSetup": {
-    "description": "Application UI text."
-  },
-  "whichWristDoYouWearYourWatchOn": "Which wrist do you wear your watch on?",
-  "@whichWristDoYouWearYourWatchOn": {
-    "description": "Application UI text."
-  },
-  "appleWatchAdjustsWristRaiseAndGestureRecognitionFor": "Apple Watch adjusts wrist raise and gesture recognition for your selected wrist.",
-  "@appleWatchAdjustsWristRaiseAndGestureRecognitionFor": {
-    "description": "Application UI text."
-  },
-  "digitalCrownPosition": "Digital Crown Position",
-  "@digitalCrownPosition": {
-    "description": "Application UI text."
-  },
-  "chooseWhichSideTheDigitalCrownIsOn": "Choose which side the Digital Crown is on.",
-  "@chooseWhichSideTheDigitalCrownIsOn": {
-    "description": "Application UI text."
-  },
-  "digitalCrownOnRight": "Digital Crown on Right",
-  "@digitalCrownOnRight": {
-    "description": "Application UI text."
-  },
-  "digitalCrownOnLeft": "Digital Crown on Left",
-  "@digitalCrownOnLeft": {
-    "description": "Application UI text."
-  },
   "alwaysOnDisplay": "Always-On Display",
   "@alwaysOnDisplay": {
-    "description": "Application UI text."
-  },
-  "theAlwaysOnRetinaDisplayShowsTheTimeAnd": "The Always-On Retina display shows the time and important information without raising your wrist.",
-  "@theAlwaysOnRetinaDisplayShowsTheTimeAnd": {
-    "description": "Application UI text."
-  },
-  "enableAlwaysOnDisplay": "Enable Always-On Display",
-  "@enableAlwaysOnDisplay": {
-    "description": "Application UI text."
-  },
-  "createAPasscode": "Create a Passcode",
-  "@createAPasscode": {
-    "description": "Application UI text."
-  },
-  "aPasscodeProtectsYourDataApplePayCardsAnd": "A passcode protects your data, Apple Pay cards, and medical information.",
-  "@aPasscodeProtectsYourDataApplePayCardsAnd": {
-    "description": "Application UI text."
-  },
-  "addA4DigitPasscode": "Add a 4-digit Passcode",
-  "@addA4DigitPasscode": {
-    "description": "Application UI text."
-  },
-  "titanium": "Titanium",
-  "@titanium": {
-    "description": "Application UI text."
-  },
-  "sunny": "Sunny",
-  "@sunny": {
     "description": "Application UI text."
   },
   "exclusiveAppleWatchUltraFacesWithACustomizableBezel": "Exclusive Apple Watch Ultra faces with a customizable bezel, Night Mode, and 8 complications.",
@@ -1349,16 +849,8 @@
   "@activityDigital": {
     "description": "Application UI text."
   },
-  "selectionConfirmedByTheWatch": "Selection confirmed by the watch.",
-  "@selectionConfirmedByTheWatch": {
-    "description": "Application UI text."
-  },
   "collectionReceivedFromTheWatch": "Collection received from the watch.",
   "@collectionReceivedFromTheWatch": {
-    "description": "Application UI text."
-  },
-  "incompleteCollectionReceivedRefreshAgain": "Incomplete collection received. Refresh again.",
-  "@incompleteCollectionReceivedRefreshAgain": {
     "description": "Application UI text."
   },
   "connectionChangedRefreshAgain": "Connection changed. Refresh again.",
@@ -1377,31 +869,6 @@
   "@newCollectionNotReceivedYetRefreshAgain": {
     "description": "Application UI text."
   },
-  "waitingForTheNewWatchFace": "Waiting for the new watch face…",
-  "@waitingForTheNewWatchFace": {
-    "description": "Application UI text."
-  },
-  "waitingForTheSelectedWatchFace": "Waiting for the selected watch face…",
-  "@waitingForTheSelectedWatchFace": {
-    "description": "Application UI text."
-  },
-  "commandNotSentRefreshTheWatchFaceCollection": "Command not sent. Refresh the watch face collection.",
-  "@commandNotSentRefreshTheWatchFaceCollection": {
-    "description": "Application UI text."
-  },
-  "resultNotConfirmedRefreshTheWatchFaceCollection": "Result not confirmed. Refresh the watch face collection.",
-  "@resultNotConfirmedRefreshTheWatchFaceCollection": {
-    "description": "Application UI text."
-  },
-  "lastSync": "Last sync: {value0}.",
-  "@lastSync": {
-    "description": "Application UI text.",
-    "placeholders": {
-      "value0": {
-        "type": "String"
-      }
-    }
-  },
   "myFaces": "My Faces",
   "@myFaces": {
     "description": "Heading when the watch face collection size is unknown."
@@ -1409,7 +876,11 @@
   "myFacesCount": "{count, plural, =0{My Faces · 0} =1{My Faces · 1} other{My Faces · {count}}}",
   "@myFacesCount": {
     "description": "Heading with the size of the complete watch face collection.",
-    "placeholders": {"count": {"type": "int"}}
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "collectionNotReceivedYet": "Collection not received yet",
   "@collectionNotReceivedYet": {
@@ -1673,10 +1144,6 @@
   "@live": {
     "description": "Application UI label."
   },
-  "alwaysOn2": "ALWAYS ON",
-  "@alwaysOn2": {
-    "description": "Application UI label."
-  },
   "bluetooth": "Bluetooth",
   "@bluetooth": {
     "description": "Application UI label."
@@ -1687,10 +1154,6 @@
   },
   "digitalCrown": "Digital Crown",
   "@digitalCrown": {
-    "description": "Application UI label."
-  },
-  "appleWatchUltra2ActionButton": "Apple Watch Ultra 2 Action Button",
-  "@appleWatchUltra2ActionButton": {
     "description": "Application UI label."
   },
   "appleWatch": "Apple Watch",
@@ -1742,7 +1205,6 @@
   "connectionConnecting": "Connecting…",
   "connectionStopping": "Disconnecting…",
   "connectionPermissions": "Allow Bluetooth access",
-  "pairingRunning": "Setup in progress",
   "resumeWatchSetup": "Continue setup",
   "finishWatchSetup": "Finish setup",
   "watchStillSettingUp": "My watch still shows setup",
@@ -1809,7 +1271,6 @@
   "systemBuild": "System build",
   "pendingWatchSetup": "This saved pair has not finished setup.",
   "oneWatchBackend": "The backend currently stores one pairing. A saved pair is retained when disconnected.",
-  "finishInitialSync": "Finish initial synchronization",
   "chooseDiscoveredWatch": "Choose a watch found nearby. Only supported setup advertisements are listed.",
   "desktopCoreUnavailable": "The connection service could not start. See Diagnostics for details.",
   "manageWatchFaces": "Manage Watch Faces",
@@ -1822,7 +1283,6 @@
   "nativeFaceEditUncertain": "Changes are saved on this device, but the watch has not confirmed them. Retry to send them again.",
   "nativeFaceRejected": "Changes were not sent. Refresh the collection and try again.",
   "nativeFaceUnknown": "The result is not confirmed. Refresh before making another change.",
-  "nativeFaceImportHint": "Choose a native .watchface package, including bundled photos and resources (up to 16 MiB). Compatibility is confirmed by the connected watch.",
   "nativeFaceCustomization": "Customization",
   "nativeFaceComplications": "Complications",
   "nativeFaceSetActive": "Set as Current Face",
@@ -1832,25 +1292,19 @@
   "nativeFaceMoveEarlier": "Move Earlier",
   "nativeFaceMoveLater": "Move Later",
   "nativeFaceConfiguration": "Native Configuration",
-  "nativeFaceConfigurationHint": "These values come from the watch. Keep unknown fields intact. Available values and complication support depend on the face and watchOS.",
   "nativeFaceApply": "Apply to Watch",
-  "nativeFaceEditValue": "Edit Value",
   "nativeFaceValueHint": "Enter a JSON value. Strings must be quoted; numbers and booleans use JSON notation.",
   "nativeFaceInvalidValue": "Invalid configuration value",
   "nativeFaceConfigurationUnavailable": "Update Bridge and refresh the collection to load this face’s configuration.",
   "nativeFaceFileSaved": "Watch face file saved",
   "nativeFaceFileError": "Could not open or save the watch face file",
   "nativeFaceResourceExportUnavailable": "This face may need photos or other resources. Export is unavailable until the complete native package can be read.",
-  "nativeFaceLocalLayoutHint": "This gallery contains local preview layouts. Native watch faces are managed in My Watch → Manage Watch Faces.",
   "nativeFaceComplicationHint": "Choose a compatible complication from the watch's catalog or an existing face. Saved settings and native intents are preserved.",
   "nativeFaceComplicationCatalogPartial": "Some descriptors are unavailable. Refresh the collection to update compatible choices.",
   "nativeFaceComplicationVariantsMissing": "Some complications on these faces have not supplied their available variants. You can still use their current settings.",
   "nativeFaceNoComplication": "None",
   "nativeFaceUnknownComplication": "Unknown complication",
   "nativeFaceConflict": "This face changed or the watch reconnected. Open the face again before applying edits.",
-  "exportLocalFaceLayout": "Export Local Layout",
-  "localFaceLayoutSaved": "Local layout saved",
-  "localFaceLayoutSavedHint": "This .watchlayout file contains a Companion preview layout. It is not an installable native watch face.",
   "nativeFaceTimeStyle": "Time Style",
   "nativeFaceDialStyle": "Dial Style",
   "nativeFaceWaypoint": "Waypoint",
@@ -1876,9 +1330,21 @@
   "nativeFaceLeft": "Left",
   "nativeFaceRight": "Right",
   "nativeFacePalette": "Palette {number}",
-  "@nativeFacePalette": {"placeholders": {"number": {"type": "String"}}},
+  "@nativeFacePalette": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
   "nativeFaceSeasonalPalette": "Seasonal {number}",
-  "@nativeFaceSeasonalPalette": {"placeholders": {"number": {"type": "String"}}},
+  "@nativeFaceSeasonalPalette": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
   "nativeFaceAdvanced": "Advanced",
   "nativeFaceEditHint": "Choose your settings, then apply them to your watch.",
   "nativeFaceCopyHint": "Create a new face from one on your watch, or import a shared .watchface file.",
@@ -1896,7 +1362,6 @@
   "nativeFaceAdd": "Add Watch Face",
   "nativeFaceAvailable": "Available Faces",
   "nativeFaceAddToWatch": "Add to Watch",
-  "nativeFaceTemplateHint": "Choose colors and complications before adding this face to your watch.",
   "nativeFaceDefaultPreview": "Default preview",
   "nativeFacePreviewUnavailable": "Preview unavailable for these settings",
   "nativeFaceStylePreview": "Style preview",
@@ -1905,18 +1370,45 @@
   "nativePhotoChoose": "Choose Photo",
   "nativePhotoCropHint": "Drag to frame your photo. Pinch or use the slider to zoom.",
   "nativeIntentSettings": "Settings for {slot}",
-  "@nativeIntentSettings": {"placeholders": {"slot": {"type": "String"}}},
+  "@nativeIntentSettings": {
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      }
+    }
+  },
   "nativeIntentParameterSeconds": "{name} (seconds)",
-  "@nativeIntentParameterSeconds": {"placeholders": {"name": {"type": "String"}}},
+  "@nativeIntentParameterSeconds": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "nativeIntentDurationValue": "{name}: {seconds} s",
-  "@nativeIntentDurationValue": {"placeholders": {"name": {"type": "String"}, "seconds": {"type": "String"}}},
+  "@nativeIntentDurationValue": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
   "nativeIntentParameterInvalid": "Enter a finite duration within its supported range.",
   "nativeIntentLocalDraft": "These settings are saved in your draft. Apply the face to send them to your watch.",
   "nativePhotoZoom": "Zoom",
   "nativePhotoAspect": "Frame Shape",
   "nativePhotoKeepCrop": "Keep Crop",
   "nativePhotoSelected": "{count, plural, =1{1 photo selected} other{{count} photos selected}}",
-  "@nativePhotoSelected": {"placeholders": {"count": {"type": "int"}}},
+  "@nativePhotoSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "nativePhotoTimeAlignment": "Time Alignment",
   "nativePhotoLeading": "Leading",
   "nativePhotoTrailing": "Trailing",
@@ -1950,5 +1442,1390 @@
   "nativeFaceLibraryEdit": "Edit",
   "nativeFaceLibraryDone": "Done",
   "nativeFaceLibraryReorder": "Reorder {face}",
-  "@nativeFaceLibraryReorder": {"placeholders": {"face": {"type": "String"}}}
+  "@nativeFaceLibraryReorder": {
+    "placeholders": {
+      "face": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationForwarding": "Forward Phone Notifications",
+  "notificationForwardingDescription": "Forward notifications from Android apps to your Apple Watch. Existing notifications are restored silently after reconnecting.",
+  "notificationBridgeUnavailable": "Connect to an updated Android Bridge to configure forwarding.",
+  "notificationAccessRequired": "Allow notification access on your phone.",
+  "notificationForwardingPaused": "Notification forwarding is paused.",
+  "notificationListenerWaiting": "Waiting for Android notification access to connect.",
+  "notificationWatchWaiting": "Waiting for your Apple Watch to connect.",
+  "notificationForwardingReady": "Ready to forward phone notifications.",
+  "notificationAllowAccess": "Allow Notification Access",
+  "notificationManageAccess": "Manage Notification Access",
+  "notificationAccessDescription": "Enable Apple Watch Notification Mirror in Android settings.",
+  "notificationAccessFailed": "Could not open notification access settings.",
+  "notificationSettingsFailed": "Could not save notification settings. Try again.",
+  "notificationAppDiscovery": "Installed Android apps appear here immediately, with recently notified apps highlighted. Tap any app to customize alerts, grouping, or sound.",
+  "notificationNoApps": "No apps observed yet",
+  "notificationPending": "{count} notifications or removals are waiting for delivery.",
+  "@notificationPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationTestDescription": "Send a test alert when forwarding is ready.",
+  "notificationTestBody": "This is a test notification from Watch Companion.",
+  "notificationQueued": "Notification Queued",
+  "notificationQueuedDetails": "The test alert is queued for your Apple Watch. Check the watch to confirm it appears.",
+  "notificationTestFailed": "Notification Not Queued",
+  "notificationTestFailedDetails": "Could not queue the test alert. Check your watch connection and try again.",
+  "notificationOnlyWhenLocked": "Only When Phone Is Locked",
+  "notificationOnlyWhenLockedDescription": "Suppress Watch notification alerts while your phone screen is unlocked and active.",
+  "notificationSearchApps": "Search apps",
+  "notificationFilterAll": "All",
+  "notificationFilterActive": "Active",
+  "notificationRetryPending": "Retry Pending Delivery",
+  "notificationTestAcknowledged": "The Apple Watch acknowledged receipt over IDS. Check the watch screen to confirm it appeared.",
+  "notificationTestDeliveryFailed": "The test alert did not reach the Apple Watch in time. Check the watch connection and try again.",
+  "updateUnavailable": "Software updates are unavailable on this connection.",
+  "updateConnect": "Connect your Apple Watch to check for updates.",
+  "updateUnknown": "Waiting for the watch's update status.",
+  "updateIdle": "No update is currently selected. Check for updates to query Apple's catalog.",
+  "updateAvailable": "Update available",
+  "updatePreparing": "Downloading and preparing on your Apple Watch",
+  "updateWaitingPreparation": "Waiting for preparation conditions",
+  "updatePrepared": "Ready to install",
+  "updateWaitingInstallation": "Waiting for installation conditions",
+  "updateInstalling": "Installing on your Apple Watch",
+  "updateRestart": "Waiting for the watch to restart and confirm the new build",
+  "updateComplete": "The watch has confirmed the installed build.",
+  "updateFailed": "The watch reported an update error. Refresh its status before continuing.",
+  "updateStalled": "The watch reports that progress has stalled.",
+  "updateStageProgress": "{percent}% of the current stage",
+  "@updateStageProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "updateRequirements": "Keep your watch on its charger with at least 50% battery and connected to Wi-Fi. Keep the companion nearby. Downloading, verification and installation are performed by the watch.",
+  "updateTerms": "Review and accept the update agreement in Settings → General → Software Update on your watch, then refresh here.",
+  "updateDownload": "Download and Prepare",
+  "updateInstall": "Install Update",
+  "updateRefresh": "Refresh Status",
+  "updateConfirm": "Install watchOS {version} ({build})? The watch will restart. Keep it on the charger until installation finishes.",
+  "@updateConfirm": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "updateQueued": "Request queued. Waiting for confirmation from the watch.",
+  "updateNotQueued": "The request could not be queued. Refresh the watch's status and try again.",
+  "updateUnconfirmed": "Delivery is unconfirmed. Refresh status before issuing another command.",
+  "updateInstallUnconfirmed": "An installation request was already submitted. Refresh status or finish installation on the watch. The request will not be resent automatically.",
+  "updateDownloadSize": "Download: {size}",
+  "@updateDownloadSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "updateRequiredSpace": "Required free space: {size}",
+  "@updateRequiredSpace": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "opticalCameraPermissionDenied": "Camera permission is required to scan the Apple Watch.",
+  "opticalNoCamera": "No camera is available on this device.",
+  "filterJournal": "Filter journal",
+  "jumpToBottom": "Bottom",
+  "copiedToClipboard": "Copied",
+  "noMatchingJournalLines": "No matching log lines",
+  "watchConnectionSubtitle": "Pair, reconnect, and check bridge link status",
+  "includeLegacyWatches": "Include Legacy Watches (watchOS 1–9)",
+  "@includeLegacyWatches": {
+    "description": "Opt-in toggle to include experimental pairing strategies for legacy Apple Watch models."
+  },
+  "includeLegacyWatchesSubtitle": "Experimental support for older Apple Watch models (Strategies 1–3).",
+  "@includeLegacyWatchesSubtitle": {
+    "description": "Subtitle explaining the experimental legacy Apple Watch pairing strategies toggle."
+  },
+  "legacyStrategyBadge": "Legacy {strategy}",
+  "@legacyStrategyBadge": {
+    "description": "Badge showing an experimental legacy pairing strategy identifier such as S1, S2, or S3.",
+    "placeholders": {
+      "strategy": {
+        "type": "String"
+      }
+    }
+  },
+  "nativeFaceBuiltInSlot": "Built-in",
+  "@nativeFaceBuiltInSlot": {
+    "description": "Trailing label for an internal-only watch face complication slot that has no published providers."
+  },
+  "nativeFaceBuiltInSlotHint": "Set on Apple Watch",
+  "@nativeFaceBuiltInSlotHint": {
+    "description": "Subtitle explaining that an internal-only watch face complication slot cannot be changed from Companion."
+  },
+  "sleepStages": "SLEEP STAGES",
+  "@sleepStages": {
+    "description": "Section header for the observed sleep stage breakdown card."
+  },
+  "sleepAsleep": "Time Asleep",
+  "@sleepAsleep": {
+    "description": "Label for total asleep duration."
+  },
+  "sleepAwake": "Awake",
+  "@sleepAwake": {
+    "description": "Sleep analysis stage label for Awake."
+  },
+  "sleepCore": "Core",
+  "@sleepCore": {
+    "description": "Sleep analysis stage label for Core sleep."
+  },
+  "sleepDeep": "Deep",
+  "@sleepDeep": {
+    "description": "Sleep analysis stage label for Deep sleep."
+  },
+  "sleepRem": "REM",
+  "@sleepRem": {
+    "description": "Sleep analysis stage label for REM sleep."
+  },
+  "sleepUnspecified": "Asleep (Unspecified)",
+  "@sleepUnspecified": {
+    "description": "Sleep analysis stage label for AsleepUnspecified."
+  },
+  "sleepInBed": "In Bed",
+  "@sleepInBed": {
+    "description": "Label for In Bed duration union."
+  },
+  "sleepCoverageGapNote": "{minutes} min uncovered in session window",
+  "@sleepCoverageGapNote": {
+    "description": "Transparency note showing uncovered minutes inside the sleep session window.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "sleepOverlapNote": "{minutes} min overlapping stage rows resolved",
+  "@sleepOverlapNote": {
+    "description": "Transparency note showing overlapping stage minutes resolved via prevailing stage.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "healthSyncNow": "Sync Now",
+  "@healthSyncNow": {
+    "description": "Button label to request fresh Health data from Apple Watch."
+  },
+  "healthSyncQueued": "Health sync requested from Apple Watch.",
+  "@healthSyncQueued": {
+    "description": "Status message when on-demand Health pull is queued."
+  },
+  "healthSyncUnavailable": "Connect your Apple Watch to sync fresh Health data.",
+  "@healthSyncUnavailable": {
+    "description": "Status message when on-demand Health pull is unavailable."
+  },
+  "healthExport": "Export",
+  "@healthExport": {
+    "description": "Action label to export Health data."
+  },
+  "healthExportTitle": "Export Health Data",
+  "@healthExportTitle": {
+    "description": "Action sheet title for exporting Health data."
+  },
+  "healthExportJson": "Export JSON",
+  "@healthExportJson": {
+    "description": "Option to export Health data as JSON."
+  },
+  "healthExportCsv": "Export CSV",
+  "@healthExportCsv": {
+    "description": "Option to export Health data as CSV."
+  },
+  "healthExportSaved": "Health data saved.",
+  "@healthExportSaved": {
+    "description": "Feedback after saving Health export file."
+  },
+  "healthExportFailed": "Could not save health export.",
+  "@healthExportFailed": {
+    "description": "Feedback when saving Health export file fails."
+  },
+  "healthCached": "CACHED",
+  "@healthCached": {
+    "description": "Badge indicating cached offline Health data from last Watch sync."
+  },
+  "healthToday": "Today",
+  "@healthToday": {
+    "description": "Segmented control label for Today activity view."
+  },
+  "healthSevenDays": "7 Days",
+  "@healthSevenDays": {
+    "description": "Segmented control label for 7-day trend view."
+  },
+  "healthActivitySection": "ACTIVITY",
+  "@healthActivitySection": {
+    "description": "Section header for Activity rings and totals."
+  },
+  "healthVitalsSection": "VITALS",
+  "@healthVitalsSection": {
+    "description": "Section header for physiological vitals."
+  },
+  "healthWorkoutsSection": "RECENT WORKOUTS",
+  "@healthWorkoutsSection": {
+    "description": "Section header for decoded HealthKit workouts."
+  },
+  "healthRestingHr": "Resting HR",
+  "@healthRestingHr": {
+    "description": "Label for resting heart rate."
+  },
+  "healthWalkingHr": "Walking HR Avg",
+  "@healthWalkingHr": {
+    "description": "Label for walking heart rate average."
+  },
+  "healthHrRecovery": "HR Recovery",
+  "@healthHrRecovery": {
+    "description": "Label for 1-minute heart rate recovery."
+  },
+  "healthHrv": "HRV (SDNN)",
+  "@healthHrv": {
+    "description": "Label for heart rate variability SDNN."
+  },
+  "healthRespiratoryRate": "Respiratory Rate",
+  "@healthRespiratoryRate": {
+    "description": "Label for respiratory rate."
+  },
+  "healthWristTemp": "Wrist Temp",
+  "@healthWristTemp": {
+    "description": "Label for sleeping wrist temperature."
+  },
+  "healthBodyTemp": "Body Temp",
+  "@healthBodyTemp": {
+    "description": "Label for body temperature."
+  },
+  "healthVo2Max": "Cardio Fitness",
+  "@healthVo2Max": {
+    "description": "Label for VO2 Max cardio fitness."
+  },
+  "healthBloodPressure": "Blood Pressure",
+  "@healthBloodPressure": {
+    "description": "Label for blood pressure systolic/diastolic."
+  },
+  "healthBreathingDisturbances": "Breathing Dist.",
+  "@healthBreathingDisturbances": {
+    "description": "Label for sleeping breathing disturbances."
+  },
+  "healthAudioExposure": "Env. Sound",
+  "@healthAudioExposure": {
+    "description": "Label for environmental audio exposure."
+  },
+  "healthHeadphoneAudio": "Headphone Audio",
+  "@healthHeadphoneAudio": {
+    "description": "Label for headphone audio exposure."
+  },
+  "healthBodyMass": "Weight",
+  "@healthBodyMass": {
+    "description": "Label for body mass / weight."
+  },
+  "healthBodyFat": "Body Fat",
+  "@healthBodyFat": {
+    "description": "Label for body fat percentage."
+  },
+  "healthFlights": "Flights",
+  "@healthFlights": {
+    "description": "Label for flights climbed."
+  },
+  "healthDistance": "Distance",
+  "@healthDistance": {
+    "description": "Label for distance traveled."
+  },
+  "healthBasalEnergy": "Resting Energy",
+  "@healthBasalEnergy": {
+    "description": "Label for basal/resting energy burned."
+  },
+  "healthDaylight": "Daylight",
+  "@healthDaylight": {
+    "description": "Label for time in daylight."
+  },
+  "healthMindful": "Mindful",
+  "@healthMindful": {
+    "description": "Label for mindful session minutes."
+  },
+  "healthWater": "Water",
+  "@healthWater": {
+    "description": "Label for dietary water."
+  },
+  "healthStandHoursStrip": "Stand Hours (24h)",
+  "@healthStandHoursStrip": {
+    "description": "Caption above the 24-hour stand bar strip."
+  },
+  "healthTodayRange": "Today: {min}–{max} · Avg {avg}",
+  "@healthTodayRange": {
+    "description": "Subtitle showing today min, max, and average heart rate.",
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "healthAlertsSevenDays": "Health alerts (7d)",
+  "@healthAlertsSevenDays": {
+    "description": "Banner title for recent 7-day heart or sleep apnea alert events."
+  },
+  "healthAvgMaxHr": "Avg {avg} · Max {max} bpm",
+  "@healthAvgMaxHr": {
+    "description": "Correlated workout average and maximum heart rate.",
+    "placeholders": {
+      "avg": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "healthLastUpdated": "Updated {time} · {samples} samples",
+  "@healthLastUpdated": {
+    "description": "Footer showing last sync timestamp and deduplicated sample count.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "samples": {
+        "type": "int"
+      }
+    }
+  },
+  "healthGoalUnobserved": "Goal not reported",
+  "@healthGoalUnobserved": {
+    "description": "Caption when the Watch has not synced a daily goal yet."
+  },
+  "healthThirtyDays": "30 Days",
+  "@healthThirtyDays": {
+    "description": "Segmented control tab for 30-day activity trend."
+  },
+  "healthRingsPaused": "Paused",
+  "@healthRingsPaused": {
+    "description": "Badge when Activity Rings are paused on watchOS."
+  },
+  "healthEcgSection": "ECG RECORDINGS",
+  "@healthEcgSection": {
+    "description": "Section header for Apple Watch ECG recordings."
+  },
+  "healthEcgLeadLabel": "Lead I · {hz} Hz",
+  "@healthEcgLeadLabel": {
+    "description": "ECG lead and sampling rate subtitle.",
+    "placeholders": {
+      "hz": {
+        "type": "String"
+      }
+    }
+  },
+  "healthPerformanceSection": "ULTRA & PERFORMANCE",
+  "@healthPerformanceSection": {
+    "description": "Section header for running, cycling, diving, and mobility telemetry."
+  },
+  "healthRunningPower": "Running Power",
+  "@healthRunningPower": {
+    "description": "Label for running power in watts."
+  },
+  "healthRunningSpeed": "Running Speed",
+  "@healthRunningSpeed": {
+    "description": "Label for running speed."
+  },
+  "healthStrideLength": "Stride Length",
+  "@healthStrideLength": {
+    "description": "Label for running stride length."
+  },
+  "healthVerticalOscillation": "Vertical Osc.",
+  "@healthVerticalOscillation": {
+    "description": "Label for running vertical oscillation."
+  },
+  "healthGroundContact": "Ground Contact",
+  "@healthGroundContact": {
+    "description": "Label for running ground contact time."
+  },
+  "healthCyclingPower": "Cycling Power",
+  "@healthCyclingPower": {
+    "description": "Label for cycling power in watts."
+  },
+  "healthCyclingSpeed": "Cycling Speed",
+  "@healthCyclingSpeed": {
+    "description": "Label for cycling speed."
+  },
+  "healthCyclingCadence": "Cadence",
+  "@healthCyclingCadence": {
+    "description": "Label for cycling cadence in rpm."
+  },
+  "healthCyclingFtp": "Cycling FTP",
+  "@healthCyclingFtp": {
+    "description": "Label for functional threshold power."
+  },
+  "healthUnderwaterDepth": "Underwater Depth",
+  "@healthUnderwaterDepth": {
+    "description": "Label for Apple Watch Ultra underwater depth."
+  },
+  "healthWaterTemp": "Water Temp",
+  "@healthWaterTemp": {
+    "description": "Label for Apple Watch Ultra water temperature."
+  },
+  "healthWalkingSpeed": "Walking Speed",
+  "@healthWalkingSpeed": {
+    "description": "Label for walking speed."
+  },
+  "healthStepLength": "Step Length",
+  "@healthStepLength": {
+    "description": "Label for walking step length."
+  },
+  "healthWalkingSteadiness": "Steadiness",
+  "@healthWalkingSteadiness": {
+    "description": "Label for walking steadiness."
+  },
+  "healthWalkingAsymmetry": "Asymmetry",
+  "@healthWalkingAsymmetry": {
+    "description": "Label for walking asymmetry percentage."
+  },
+  "healthDoubleSupport": "Double Support",
+  "@healthDoubleSupport": {
+    "description": "Label for walking double support percentage."
+  },
+  "healthSixMinWalk": "6-Min Walk",
+  "@healthSixMinWalk": {
+    "description": "Label for six-minute walk test distance."
+  },
+  "healthAfibBurden": "AFib Burden",
+  "@healthAfibBurden": {
+    "description": "Label for atrial fibrillation burden."
+  },
+  "healthWorkoutEffort": "Workout Effort",
+  "@healthWorkoutEffort": {
+    "description": "Label for watchOS workout effort score."
+  },
+  "healthExportGpx": "Export GPX",
+  "@healthExportGpx": {
+    "description": "Button label to export a workout GPS route as GPX."
+  },
+  "healthRoutePoints": "{count} GPS pts",
+  "@healthRoutePoints": {
+    "description": "Count of recorded GPS points in a workout route.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthElevationGain": "↑ {meters} m",
+  "@healthElevationGain": {
+    "description": "Cumulative elevation gain along a workout route.",
+    "placeholders": {
+      "meters": {
+        "type": "String"
+      }
+    }
+  },
+  "healthHeight": "Height",
+  "@healthHeight": {
+    "description": "Label for body height measurement."
+  },
+  "healthBmi": "BMI",
+  "@healthBmi": {
+    "description": "Label for body mass index measurement."
+  },
+  "healthLeanBodyMass": "Lean Body Mass",
+  "@healthLeanBodyMass": {
+    "description": "Label for lean body mass measurement."
+  },
+  "healthMoveTime": "Move Time",
+  "@healthMoveTime": {
+    "description": "Label for daily move time duration."
+  },
+  "healthCyclingDistance": "Cycling",
+  "@healthCyclingDistance": {
+    "description": "Label for daily cycling distance."
+  },
+  "healthSwimmingDistance": "Swimming",
+  "@healthSwimmingDistance": {
+    "description": "Label for daily swimming distance."
+  },
+  "healthAlertHighHr": "High HR ×{count}",
+  "@healthAlertHighHr": {
+    "description": "High heart rate alert count over 7 days.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthAlertLowHr": "Low HR ×{count}",
+  "@healthAlertLowHr": {
+    "description": "Low heart rate alert count over 7 days.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthAlertIrregularRhythm": "Irregular Rhythm ×{count}",
+  "@healthAlertIrregularRhythm": {
+    "description": "Irregular heart rhythm alert count over 7 days.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthAlertSleepApnea": "Sleep Apnea ×{count}",
+  "@healthAlertSleepApnea": {
+    "description": "Sleep apnea alert count over 7 days.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noMatchingApps": "No matching apps",
+  "@noMatchingApps": {
+    "description": "Shown when notification app search/filter returns no matches."
+  },
+  "noMatchingWatchFaces": "No matching watch faces",
+  "@noMatchingWatchFaces": {
+    "description": "Shown when watch face gallery search returns no matches."
+  },
+  "noMatchingItems": "No matching options",
+  "@noMatchingItems": {
+    "description": "Shown when a searchable option picker returns no matches."
+  },
+  "forgetSavedWatch": "Remove Saved Watch",
+  "@forgetSavedWatch": {
+    "description": "Destructive button to clear a previously paired Apple Watch from this device."
+  },
+  "forgetSavedWatchDetail": "Removes the saved watch pairing and keys from this device so you can pair again. If the watch still shows paired, erase or unpair it on the watch too.",
+  "@forgetSavedWatchDetail": {
+    "description": "Confirmation dialog message before removing the saved watch pairing."
+  },
+  "forgetSavedWatchAction": "Remove Watch",
+  "@forgetSavedWatchAction": {
+    "description": "Destructive confirmation action to remove the saved watch pairing."
+  },
+  "customFaceStudioTitle": "Custom Face Studio",
+  "@customFaceStudioTitle": {
+    "description": "Title of the native custom watch face studio."
+  },
+  "customFaceStudioSubtitle": "3D depth layers, dials, photos & live kaleidoscope",
+  "@customFaceStudioSubtitle": {
+    "description": "Subtitle on the Face Gallery entry card for Custom Face Studio."
+  },
+  "customFaceStudioNew": "Create Custom Face",
+  "@customFaceStudioNew": {
+    "description": "Action button to create a new custom watch face."
+  },
+  "customFaceEnginePhotos3d": "3D Depth Face",
+  "@customFaceEnginePhotos3d": {
+    "description": "Studio engine option using native watchOS Photos v2 with 3D foreground depth layer."
+  },
+  "customFaceEngineKaleidoscope": "Live Kaleidoscope",
+  "@customFaceEngineKaleidoscope": {
+    "description": "Studio engine option using native watchOS 60 FPS custom Kaleidoscope."
+  },
+  "customFaceTabPresets": "Presets",
+  "@customFaceTabPresets": {
+    "description": "Studio tab for templates and saved drafts."
+  },
+  "customFaceTabBackdrop": "Backdrop",
+  "@customFaceTabBackdrop": {
+    "description": "Studio tab for backgrounds, photos, and color grading."
+  },
+  "customFaceTabLayers": "Dial & 3D",
+  "@customFaceTabLayers": {
+    "description": "Studio tab for bezels, emblems, text, and 3D depth over clock."
+  },
+  "customFaceTabClock": "Clock",
+  "@customFaceTabClock": {
+    "description": "Studio tab for watchOS clock font, size, color, and filter style."
+  },
+  "customFaceTabMotion": "Motion",
+  "@customFaceTabMotion": {
+    "description": "Studio tab for Kaleidoscope geometry style and Digital Crown preview."
+  },
+  "customFaceTabComplications": "Widgets",
+  "@customFaceTabComplications": {
+    "description": "Studio tab for native watchOS complications."
+  },
+  "customFaceDepthOverClock": "3D In Front of Clock",
+  "@customFaceDepthOverClock": {
+    "description": "Toggle placing a bezel, emblem, or text layer in front of the live watchOS time digits."
+  },
+  "customFaceDepthBadge": "3D Depth Active",
+  "@customFaceDepthBadge": {
+    "description": "Indicator badge when the current design includes a native foreground layer over the watchOS clock."
+  },
+  "customFaceSavedDrafts": "My Custom Designs",
+  "@customFaceSavedDrafts": {
+    "description": "Section header for locally saved custom watch face designs."
+  },
+  "customFaceSaveDraft": "Save Draft",
+  "@customFaceSaveDraft": {
+    "description": "Action to save the current custom watch face design locally."
+  },
+  "customFaceDraftSaved": "Saved to My Custom Designs",
+  "@customFaceDraftSaved": {
+    "description": "Confirmation status after saving a custom design draft."
+  },
+  "customFaceExportPackage": "Export .watchface",
+  "@customFaceExportPackage": {
+    "description": "Action to export a native watchOS .watchface package file."
+  },
+  "customFaceExported": "Exported .watchface package",
+  "@customFaceExported": {
+    "description": "Confirmation status after exporting a .watchface file."
+  },
+  "customFaceAddToWatch": "Add to Apple Watch",
+  "@customFaceAddToWatch": {
+    "description": "Primary CTA button to compile and install the custom watch face onto Apple Watch."
+  },
+  "customFaceConnectToInstall": "Connect Watch to install (you can still save & export)",
+  "@customFaceConnectToInstall": {
+    "description": "Hint shown below Add button when Apple Watch is disconnected."
+  },
+  "customFacePickPhoto": "Choose Photo",
+  "@customFacePickPhoto": {
+    "description": "Button to pick a background photo from device storage."
+  },
+  "customFaceAddText": "Add Text",
+  "@customFaceAddText": {
+    "description": "Button to add a custom text/brand layer."
+  },
+  "customFaceAddEmblem": "Add Emblem",
+  "@customFaceAddEmblem": {
+    "description": "Button to add a vector emblem/sticker layer."
+  },
+  "customFaceDragHint": "Drag on Watch screen to position layer",
+  "@customFaceDragHint": {
+    "description": "Short interactive hint when a layer or photo is selected."
+  },
+  "customFaceCrownPreview": "Digital Crown Rotation",
+  "@customFaceCrownPreview": {
+    "description": "Slider label previewing live Digital Crown kaleidoscope animation."
+  },
+  "customFaceUndo": "Undo",
+  "@customFaceUndo": {
+    "description": "Undo last edit in Custom Face Studio."
+  },
+  "customFaceRedo": "Redo",
+  "@customFaceRedo": {
+    "description": "Redo reverted edit in Custom Face Studio."
+  },
+  "customFaceSurpriseMe": "Surprise Me",
+  "@customFaceSurpriseMe": {
+    "description": "Generates a random harmonic custom watch face."
+  },
+  "customFaceRemixImport": "Remix .watchface",
+  "@customFaceRemixImport": {
+    "description": "Import an existing Photos or Kaleidoscope .watchface file to remix it."
+  },
+  "customFaceAutoTheme": "Auto-Theme from Photo",
+  "@customFaceAutoTheme": {
+    "description": "Extracts matching accent and watchOS clock colors from the selected photo."
+  },
+  "customFaceDepthBrush": "3D Depth Brush",
+  "@customFaceDepthBrush": {
+    "description": "Interactive brush lifting painted photo areas in front of the live clock."
+  },
+  "customFaceBrushErase": "Eraser",
+  "@customFaceBrushErase": {
+    "description": "Erase mode for the 3D Depth Brush."
+  },
+  "customFaceBrushClear": "Clear Mask",
+  "@customFaceBrushClear": {
+    "description": "Clears all 3D Depth Brush strokes."
+  },
+  "customFaceBrushHint": "Paint directly over your photo to lift the subject in front of the clock",
+  "@customFaceBrushHint": {
+    "description": "Short guidance shown while 3D Depth Brush mode is active."
+  },
+  "customFaceAddSticker": "Add PNG",
+  "@customFaceAddSticker": {
+    "description": "Button to import a transparent PNG/WebP sticker or logo layer."
+  },
+  "customFaceMotionLive": "Live Motion (Wrist Raise)",
+  "@customFaceMotionLive": {
+    "description": "Section title for watchOS 26.2 video animation on wrist raise."
+  },
+  "customFaceMotionImportVideo": "Import Video",
+  "@customFaceMotionImportVideo": {
+    "description": "Button to pick a short video clip for Live Motion."
+  },
+  "customFaceMotionGenerate": "Animate Canvas",
+  "@customFaceMotionGenerate": {
+    "description": "Button to generate a procedural H.264 Live Motion clip from the current canvas."
+  },
+  "customFaceMotionActive": "Live Motion Active",
+  "@customFaceMotionActive": {
+    "description": "Badge shown when a Live Motion video clip is attached to the watch face."
+  },
+  "customFaceAllWatchColors": "All 186 watchOS Colors",
+  "@customFaceAllWatchColors": {
+    "description": "Opens the full watchOS 26.2 time-color pigment picker."
+  },
+  "customFaceStyleColor": "Filter Color",
+  "@customFaceStyleColor": {
+    "description": "Opens the watchOS 26.2 style-color pigment picker for Duotone/Tritone/Monotone."
+  },
+  "customFaceNumerals": "Numerals Script",
+  "@customFaceNumerals": {
+    "description": "Picker for watchOS 26.2 numeral scripts (15 scripts)."
+  },
+  "customFaceAotBrightness": "Always-On Brightness",
+  "@customFaceAotBrightness": {
+    "description": "Slider controlling watchOS imageAOTBrightness in Always-On Display."
+  },
+  "customFaceComplicationPods": "Widget Frame Pods",
+  "@customFaceComplicationPods": {
+    "description": "Selector for decorative framing pods behind watchOS complications."
+  },
+  "customFaceSlides": "Album Slides",
+  "@customFaceSlides": {
+    "description": "Label for the multi-slide cycling album strip."
+  },
+  "customFaceAddSlide": "Add Slide",
+  "@customFaceAddSlide": {
+    "description": "Button adding another slide to the watch face album (up to 24)."
+  },
+  "customFaceLayerStack": "Layer Stack",
+  "@customFaceLayerStack": {
+    "description": "Header for the layer Z-order and visibility list."
+  },
+  "wifiCredentialsTitle": "Wi-Fi for Watch",
+  "@wifiCredentialsTitle": {
+    "description": "Dialog title for entering or managing WPA2 Wi-Fi credentials sent to the watch."
+  },
+  "wifiCredentialsHint": "Enter your WPA2 or WPA3 Wi-Fi name and password. Bridge stores them encrypted in Android Keystore and sends them to your watch during setup and sync.",
+  "@wifiCredentialsHint": {
+    "description": "Explanation shown in the Wi-Fi credentials dialog."
+  },
+  "wifiSsidPlaceholder": "Wi-Fi name (SSID)",
+  "@wifiSsidPlaceholder": {
+    "description": "Placeholder for Wi-Fi SSID input field."
+  },
+  "wifiPasswordPlaceholder": "Password (8–63 characters)",
+  "@wifiPasswordPlaceholder": {
+    "description": "Placeholder for WPA2 Wi-Fi password input field."
+  },
+  "wifiSendToWatch": "Save & Send to Watch",
+  "@wifiSendToWatch": {
+    "description": "Primary action when watch is connected: save Wi-Fi credentials and send to watch."
+  },
+  "wifiSaveForSetup": "Save Wi-Fi",
+  "@wifiSaveForSetup": {
+    "description": "Primary action when watch is disconnected: save Wi-Fi credentials for automatic setup transfer."
+  },
+  "wifiSendExisting": "Send saved / phone Wi-Fi",
+  "@wifiSendExisting": {
+    "description": "Action to send already-saved or root-detected phone Wi-Fi without re-entering the password."
+  },
+  "wifiClearSaved": "Clear saved Wi-Fi",
+  "@wifiClearSaved": {
+    "description": "Destructive action removing saved Wi-Fi credentials from Bridge."
+  },
+  "wifiSavedSubtitle": "Saved: {ssid}",
+  "@wifiSavedSubtitle": {
+    "description": "Subtitle on the Wi-Fi row showing the currently saved network SSID.",
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "wifiSavedHint": "Wi-Fi saved encrypted in Bridge. It will be sent automatically during watch setup or when you connect.",
+  "@wifiSavedHint": {
+    "description": "Confirmation message after saving Wi-Fi credentials."
+  },
+  "wifiClearedHint": "Saved Wi-Fi credentials were removed from Bridge.",
+  "@wifiClearedHint": {
+    "description": "Confirmation message after clearing saved Wi-Fi credentials."
+  },
+  "wifiInvalidPasswordHint": "Enter a network name (1–32 bytes) and an ASCII password (8–63 characters).",
+  "@wifiInvalidPasswordHint": {
+    "description": "Validation message shown when Wi-Fi SSID or password fails WPA2 rules."
+  },
+  "searchSettings": "Search Settings",
+  "@searchSettings": {
+    "description": "Placeholder text in the My Watch inline settings search bar."
+  },
+  "searchSettingsNoMatches": "No matching settings",
+  "@searchSettingsNoMatches": {
+    "description": "Empty state shown when inline Watch settings search returns no rows."
+  },
+  "healthTab": "Health",
+  "@healthTab": {
+    "description": "Bottom tab label for the combined Health & Fitness tab."
+  },
+  "fitnessMode": "Fitness",
+  "@fitnessMode": {
+    "description": "Segmented switcher label for Fitness rings and trends view."
+  },
+  "healthMode": "Health",
+  "@healthMode": {
+    "description": "Segmented switcher label for Health summary and categories view."
+  },
+  "healthCategories": "Health Categories",
+  "@healthCategories": {
+    "description": "Section heading above the grouped Health categories card."
+  },
+  "pinnedSection": "Pinned",
+  "@pinnedSection": {
+    "description": "Section heading above pinned Health summary metric cards."
+  },
+  "trendsSection": "Trends",
+  "@trendsSection": {
+    "description": "Section heading above Fitness trends bento card."
+  },
+  "sleepScoreLabel": "Sleep Efficiency (est.)",
+  "@sleepScoreLabel": {
+    "description": "Card title for the locally derived sleep efficiency estimate (distinct from native HKDataTypeAppleSleepScore)."
+  },
+  "stepCountLabel": "Step Count",
+  "@stepCountLabel": {
+    "description": "Fitness bento card title for daily step count."
+  },
+  "stepDistanceLabel": "Step Distance",
+  "@stepDistanceLabel": {
+    "description": "Fitness bento card title for daily walking/running distance."
+  },
+  "newFacesHeroTitle": "New Watch Faces",
+  "@newFacesHeroTitle": {
+    "description": "Editorial hero card title at the top of the Face Gallery."
+  },
+  "newFacesHeroSubtitle": "The latest Apple Watch faces.",
+  "@newFacesHeroSubtitle": {
+    "description": "Editorial hero card caption in the Face Gallery."
+  },
+  "watchInfoTitle": "About Watch",
+  "@watchInfoTitle": {
+    "description": "Navigation bar title for the Watch Info (i) details screen."
+  },
+  "addWatchAction": "Add Watch",
+  "@addWatchAction": {
+    "description": "Action pill label inside the All Watches modal sheet."
+  },
+  "currentFaceBadge": "Current Watch Face",
+  "@currentFaceBadge": {
+    "description": "Muted subtitle on the active face row inside the Edit My Faces sheet."
+  },
+  "faceColorsTitle": "Face Colors",
+  "@faceColorsTitle": {
+    "description": "Modal sheet title for the seasonal watch face color pigment catalog."
+  },
+  "heartCategory": "Heart",
+  "@heartCategory": {
+    "description": "Health category row label for Heart Rate, HRV, and ECG."
+  },
+  "sleepCategory": "Sleep",
+  "@sleepCategory": {
+    "description": "Health category row label for Sleep and Sleep Score."
+  },
+  "vitalsCategory": "Vitals",
+  "@vitalsCategory": {
+    "description": "Health category row label for Vitals (SpO2, Respiratory, Wrist Temp)."
+  },
+  "workoutsCategory": "Workouts",
+  "@workoutsCategory": {
+    "description": "Health category row label for recorded Workouts."
+  },
+  "ultraCategory": "Ultra & Performance",
+  "@ultraCategory": {
+    "description": "Health category row label for Running Power, Depth, and Effort metrics."
+  },
+  "activityDetailTitle": "Activity Rings",
+  "@activityDetailTitle": {
+    "description": "Detail screen title for Activity Rings daily & 7-day breakdown."
+  },
+  "viewAllFaces": "See All",
+  "@viewAllFaces": {
+    "description": "Button label to view all watch faces in a full grid."
+  },
+  "healthSharingSettings": "Health sharing",
+  "healthSharingUnavailable": "The request could not be completed.",
+  "healthConnectTitle": "Share to Health Connect",
+  "healthConnectDescription": "Share permitted Watch data with Health Connect. Use Android Settings to manage access or delete shared records.",
+  "healthConnectPermissions": "Manage permissions",
+  "healthConnectPermissionRequired": "Permission required",
+  "healthConnectSharing": "Sharing records…",
+  "healthConnectRetry": "Sharing needs a retry",
+  "healthConnectRetryAction": "Retry sharing",
+  "healthConnectUpToDate": "Up to date",
+  "healthHistoryBackfill": "Fetch Watch history",
+  "healthHistoryDescription": "Request older records your Watch still has. Sync resumes when the Watch reconnects.",
+  "healthHistoryPending": "History sync queued",
+  "healthHistoryComplete": "History sync complete",
+  "phoneServices": "Phone Services",
+  "phoneCalls": "Calls",
+  "phoneContacts": "Contacts",
+  "phoneCallHistory": "Call History",
+  "phoneSmsSync": "Sync SMS",
+  "phoneSmsSend": "Send SMS from Watch",
+  "phoneCallReady": "Android call access is enabled",
+  "phoneCallAccess": "Mobile calls need the Bridge wearable call service enabled on Android.",
+  "phoneCallPermission": "Allow outgoing calls",
+  "phoneCallNotificationAccess": "Allow call notification access",
+  "phoneGrantPermission": "Grant Android access",
+  "phoneSyncNow": "Sync now",
+  "phoneSmsNumber": "Receiving SIM number",
+  "phoneSaveNumber": "Save receiving number",
+  "phoneSmsNumberNeeded": "Enter the phone number for the receiving SIM.",
+  "phoneSmsSimNeeded": "Choose an SMS SIM in Android settings.",
+  "phoneSyncRunning": "Syncing…",
+  "phoneSyncNeedsWatch": "Connect your Apple Watch to sync.",
+  "phoneSyncConfirmed": "Up to date",
+  "phoneSyncTransferred": "Delivery acknowledged by Watch",
+  "phoneSyncRetry": "Sync incomplete. Try again.",
+  "phoneSettingsUnavailable": "Phone settings unavailable. Try again.",
+  "androidWatchUnlock": "Unlock phone with Apple Watch",
+  "androidWatchUnlockDetails": "Wear your unlocked, passcode-protected Watch nearby. After a failed fingerprint, Android can ask the Watch for a fresh proof. Bluetooth signal strength cannot measure distance or prevent relays.",
+  "openUnlockSettings": "Open unlock settings",
+  "clockSyncTitle": "Clock Sync",
+  "@clockSyncTitle": {
+    "description": "Clock settings page title."
+  },
+  "clockAlarms": "Alarms",
+  "clockTimers": "Timers",
+  "clockCities": "World Clock",
+  "clockShareWithAndroid": "Share with Android Clock",
+  "clockSendCities": "Send Android cities to Watch",
+  "clockSendNow": "Send Cities Now",
+  "clockBridgeUnavailable": "Bridge is unavailable.",
+  "clockAppUnavailable": "Phone sharing requires AOSP Clock.",
+  "clockRootRequired": "Phone sharing requires a rooted Bridge connection.",
+  "clockAlarmAppUnsupported": "This AOSP Clock build does not support alarm sharing.",
+  "clockWatchUnavailable": "Waiting for Apple Watch.",
+  "clockSyncing": "Syncing…",
+  "clockConfirming": "Waiting for Clock to confirm the change.",
+  "clockRequestFailed": "Clock sync needs a retry.",
+  "clockShortPaused": "Resume the short paused timer to share it.",
+  "clockNoCities": "Add a city in Android Clock to send it to Watch.",
+  "clockSynced": "Synced",
+  "clockCitiesSent": "{count, plural, one{1 city sent} other{{count} cities sent}}",
+  "@clockCitiesSent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "clockNewTimer": "New Watch Timer",
+  "clockTimerLabel": "Label (optional)",
+  "clockPause": "Pause",
+  "clockResume": "Resume",
+  "clockStop": "Stop",
+  "clockStart": "Start",
+  "clockOn": "On",
+  "clockOff": "Off",
+  "healthExportAppleXml": "Export Apple Health XML",
+  "@healthExportAppleXml": {
+    "description": "Export action sheet button to save Apple Health export.xml."
+  },
+  "healthBloodGlucose": "Blood Glucose",
+  "healthBasalBodyTemp": "Basal Body Temp",
+  "healthSoundReduction": "Sound Reduction",
+  "healthWaistCircumference": "Waist",
+  "healthStairAscent": "Stair Ascent",
+  "healthStairDescent": "Stair Descent",
+  "healthRowingSpeed": "Rowing Speed",
+  "healthSkiingSpeed": "XC Skiing Speed",
+  "healthPaddleSpeed": "Paddle Speed",
+  "healthPhysicalEffort": "Physical Effort",
+  "healthSwimStrokes": "Swim Strokes",
+  "healthPushCount": "Pushes",
+  "healthWheelchairDistance": "Wheelchair",
+  "healthSnowSportsDistance": "Snow Sports",
+  "healthPaddleDistance": "Paddle Sports",
+  "healthRowingDistance": "Rowing",
+  "healthXcSkiingDistance": "XC Skiing",
+  "healthSkatingDistance": "Skating",
+  "healthDietaryEnergy": "Dietary Energy",
+  "healthDietaryCaffeine": "Caffeine",
+  "healthAlertsRecent": "Health alerts",
+  "healthAlertHypertension": "Hypertension (30d) ×{count}",
+  "@healthAlertHypertension": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthAlertLowCardioFitness": "Low Cardio Fitness (30d) ×{count}",
+  "@healthAlertLowCardioFitness": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthAlertAudioExposure": "Loud Environment (7d) ×{count}",
+  "@healthAlertAudioExposure": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthAlertHeadphoneAudio": "Loud Headphones (7d) ×{count}",
+  "@healthAlertHeadphoneAudio": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthAlertWalkingSteadiness": "Walking Steadiness (30d) ×{count}",
+  "@healthAlertWalkingSteadiness": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthSleepSevenDayTrend": "7-Night Sleep Trend",
+  "healthVitalsSevenDayTrend": "7-Day Vitals Trend",
+  "bodyMeasurementsCategory": "Body Measurements",
+  "mobilityCategory": "Mobility",
+  "hearingCategory": "Hearing",
+  "cycleSymptomsCategory": "Cycle & Symptoms",
+  "mindfulnessHygieneCategory": "Mindfulness & Hygiene",
+  "healthWellnessSection": "WELLNESS & HYGIENE",
+  "healthHandwashing": "Handwashing",
+  "healthToothbrushing": "Toothbrushing",
+  "healthMenstrualFlow": "Menstrual Flow",
+  "healthIntermenstrualBleeding": "Spotting (30d)",
+  "healthOvulationTest": "Ovulation Test",
+  "healthCervicalMucus": "Cervical Mucus",
+  "healthRecentSymptoms": "Recent Symptoms (7d)",
+  "healthNoObservedCategories": "Observed health categories will appear here once synced from your Apple Watch.",
+  "healthWorkoutStrokes": "{count} strokes",
+  "@healthWorkoutStrokes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthWorkoutFlights": "{count} flights",
+  "@healthWorkoutFlights": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationWatchSettingsSection": "Watch Settings",
+  "notificationWatchSettingsFooter": "Synced natively with your Apple Watch.",
+  "notificationIndicatorDescription": "Show a red dot at the top of the watch face for unread notifications.",
+  "notificationShowSummaryWhenLocked": "Show Summary When Locked",
+  "notificationShowSummaryWhenLockedDescription": "Show brief notification summaries while your Apple Watch is locked.",
+  "notificationTapToShowFull": "Tap to Show Full Notification",
+  "notificationTapToShowFullDescription": "Hide notification details until you tap the alert on your watch.",
+  "notificationCoverToMuteDescription": "Rest your palm on the watch display to silence alerts.",
+  "notificationForwardingSection": "Phone Forwarding",
+  "notificationWhenPhoneUnlocked": "When Phone Is Unlocked",
+  "notificationScreenOnAlways": "Always",
+  "notificationScreenOnQuietly": "Quietly",
+  "notificationScreenOnSkip": "Skip",
+  "notificationScreenOnAlwaysDescription": "Alert on your watch even while you are using your phone.",
+  "notificationScreenOnQuietlyDescription": "Deliver silently to Notification Center on your watch while using your phone.",
+  "notificationScreenOnSkipDescription": "Do not forward new alerts while your phone screen is unlocked.",
+  "notificationMirrorDnd": "Mirror Android Do Not Disturb",
+  "notificationMirrorDndDescription": "Suppress Watch alerts while Do Not Disturb is active on your phone.",
+  "notificationFilterQuietOff": "Quiet & Off",
+  "notificationEnableAll": "Enable All",
+  "notificationDisableAll": "Disable All",
+  "notificationSummaryCounts": "{blocked} off · {quiet} quiet",
+  "@notificationSummaryCounts": {
+    "placeholders": {
+      "blocked": {
+        "type": "int"
+      },
+      "quiet": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationAppStatusOff": "Off",
+  "notificationAppStatusQuiet": "Deliver Quietly",
+  "notificationAppStatusRecent": "Recent",
+  "notificationAppAlertDelivery": "Alert Delivery",
+  "notificationAppAllowNotifications": "Allow Notifications",
+  "notificationAppDeliverQuietly": "Deliver Quietly",
+  "notificationAppNotificationsOff": "Notifications Off",
+  "notificationGroupingSection": "Notification Grouping",
+  "notificationGroupingAuto": "Automatically",
+  "notificationGroupingByApp": "By App",
+  "notificationGroupingOff": "Off",
+  "notificationSoundSection": "Sound",
+  "notificationSoundOff": "Sound Off",
+  "notificationTestSection": "Test & Diagnostics",
+  "notificationCustomizeTest": "Customize Test Message",
+  "notificationTestTitlePlaceholder": "Title (optional)",
+  "notificationTestMessagePlaceholder": "Message (optional)",
+  "notificationTestDeliveredTitle": "Delivered to Apple Watch",
+  "notificationTestWaiting": "Waiting for Apple Watch confirmation…",
+  "notificationTestTimedOutTitle": "No Confirmation Received",
+  "notificationTestTimedOutDetails": "The alert was queued, but your Apple Watch did not acknowledge it within 15 seconds.",
+  "notificationDeliveryDiagnostics": "Recent Delivery Diagnostics",
+  "notificationDiagnosticsEmpty": "No recent delivery events recorded yet.",
+  "notificationDiagnosticsPrivacyNote": "Only package IDs, timestamps, and status codes are recorded — never notification text.",
+  "notificationLastWatchAlertPlayed": "Last Watch alert: Played",
+  "notificationLastWatchAlertSuppressed": "Last Watch alert: Delivered quietly",
+  "notificationLastWatchAlertNone": "No Watch alert telemetry recorded yet",
+  "notificationDiagQueued": "Queued",
+  "notificationDiagAppAck": "Watch Acknowledged",
+  "notificationDiagLightsPlayed": "Watch Alerted",
+  "notificationDiagLightsSuppressed": "Delivered Quietly",
+  "notificationDiagFailed": "Delivery Failed",
+  "notificationDiagExpired": "Delivery Expired",
+  "notificationDiagRejected": "Rejected",
+  "notificationDiagDismissed": "Dismissed on Watch",
+  "notificationDiagReplied": "Replied from Watch",
+  "notificationDiagAction": "Action from Watch",
+  "notificationDiagSnoozed": "Snoozed on Watch",
+  "companionServicesSection": "Media & Services",
+  "companionServicesFooter": "Control media playback and live companion feeds mirrored to your Apple Watch.",
+  "watchSettingStoredOfflineNotice": "Saved on this device. Changes will sync when your Apple Watch connects.",
+  "watchSettingUnpairedNotice": "Pair an Apple Watch to view and change Watch settings.",
+  "watchSettingCommandRejected": "This setting change was rejected. Try again when your Apple Watch is ready.",
+  "watchSettingCommandFailed": "Could not send setting to Apple Watch. Check the connection and try again.",
+  "watchSettingDismiss": "Dismiss",
+  "displayBrightnessTitle": "Display & Brightness",
+  "displayBrightnessHeader": "Brightness",
+  "displayBrightnessLow": "Low",
+  "displayBrightnessMedium": "Medium",
+  "displayBrightnessHigh": "High",
+  "displayAlwaysOnHideComplications": "Hide Sensitive Complications",
+  "displayAlwaysOnFooter": "Always-On keeps the watch face visible when your wrist is down. Hide sensitive complications to obscure personal data while dimmed.",
+  "displayTextSize": "Text Size",
+  "displayTextSizePreview": "Apps that support Dynamic Type will adjust to your preferred reading size.",
+  "displayWakeSection": "Wake",
+  "displayWakeOnCrownUp": "Wake on Crown Up",
+  "displayWakeDuration": "Wake Duration",
+  "displayWakeFor15Seconds": "Wake for 15 Seconds",
+  "displayWakeFor70Seconds": "Wake for 70 Seconds",
+  "displayWakeDurationFooter": "Choose how long the Apple Watch display stays on when you tap to wake it.",
+  "appViewTitle": "App View",
+  "appViewGrid": "Grid View",
+  "appViewList": "List View",
+  "appViewFooter": "Choose whether apps on your Apple Watch appear as a cloud of icons in Grid View or an alphabetical List View.",
+  "watchOrientationTitle": "Watch Orientation",
+  "orientationWearWatchOn": "Wear Watch On",
+  "orientationCrownOnLeft": "Digital Crown on Left Side",
+  "orientationCrownOnRight": "Digital Crown on Right Side",
+  "orientationFooter": "Choosing your wrist and Digital Crown preference lets Apple Watch wake when you raise your wrist and orient the display properly.",
+  "returnToClockTitle": "Return to Clock",
+  "returnToClockAlways": "Always",
+  "returnToClockAfter2Minutes": "After 2 Minutes",
+  "returnToClockAfter1Hour": "After 1 Hour",
+  "returnToClockPressCrown": "When Digital Crown Pressed",
+  "returnToClockFooter": "Choose when Apple Watch returns to the watch face from an open app after the screen sleeps.",
+  "generalAutoLaunchSection": "Auto-Launch",
+  "generalAutoLaunchAudioApps": "Auto-Launch Audio Apps",
+  "generalAutoLaunchPhone": "Auto-Launch Phone Controls",
+  "generalFeaturesSection": "Features",
+  "generalNightstandMode": "Nightstand Mode",
+  "generalEnableScreenshots": "Enable Screenshots",
+  "generalBackgroundAppRefresh": "Background App Refresh",
+  "generalHandoff": "Enable Handoff",
+  "generalFocusSection": "Focus & Do Not Disturb",
+  "generalMirrorDnd": "Mirror Do Not Disturb",
+  "generalWorkoutDnd": "Workout Do Not Disturb",
+  "generalUnitsSection": "Units & Measurement",
+  "generalTemperatureUnit": "Temperature",
+  "unitCelsius": "Celsius (°C)",
+  "unitFahrenheit": "Fahrenheit (°F)",
+  "generalMeasurementSystem": "Measurement System",
+  "unitMetric": "Metric",
+  "unitUS": "US",
+  "unitUK": "UK",
+  "watchClockTitle": "Clock",
+  "clockWatchSettingsSection": "Watch Clock",
+  "clockSpeakTime": "Speak Time",
+  "clockSpeakTimeControlWithSilent": "Control With Silent Mode",
+  "clockSpeakTimeAlways": "Always Speak",
+  "clockSpeakTimeCharacterVoice": "Character Voices",
+  "clockChimes": "Chimes",
+  "clockChimesSchedule": "Schedule",
+  "clockChimesHourly": "Hourly",
+  "clockChimesEvery30Minutes": "Every 30 Minutes",
+  "clockChimesEvery15Minutes": "Every 15 Minutes",
+  "clockChimesSound": "Sounds",
+  "clockChimesBells": "Bells",
+  "clockChimesBirds": "Birds",
+  "clockTapticTime": "Taptic Time",
+  "clockTapticTimeStyle": "Taptic Time Style",
+  "clockTapticTimeDigits": "Digits",
+  "clockTapticTimeTerse": "Terse",
+  "clockTapticTimeMorse": "Morse Code",
+  "clockTapticTimeSpeed": "Taptic Time Speed",
+  "clockAndroidSyncSection": "Android Clock Sync",
+  "soundsHapticsTitle": "Sounds & Haptics",
+  "soundsHapticsSection": "Haptics",
+  "soundsProminentHaptic": "Prominent Haptic",
+  "soundsHapticsFooter": "Crown Haptics gives tactile feedback when you rotate the Digital Crown. Prominent Haptic pre-announces common alerts.",
+  "soundsGesturesSection": "Gestures & Alerts",
+  "soundsAudioControlTitle": "Controlled on Apple Watch",
+  "soundsAudioControlNotice": "Silent Mode, Alert Volume, and Haptic Alert Strength are controlled directly on your Apple Watch. watchOS manages live audio levels over Apple's separate NanoAudioControl protocol rather than preference sync.",
+  "gesturesTitle": "Gestures",
+  "gesturesHandSection": "Hand Gestures",
+  "gesturesAllHandGestures": "All Hand Gestures",
+  "gesturesHandFooter": "Enable one-handed watchOS gestures such as Double Tap and Wrist Flick.",
+  "gesturesDoubleTapPlayback": "Playback",
+  "gesturesDoubleTapPlayPause": "Play / Pause",
+  "gesturesDoubleTapSkip": "Skip",
+  "gesturesDoubleTapSmartStack": "Smart Stack",
+  "gesturesDoubleTapAdvance": "Advance",
+  "gesturesDoubleTapSelect": "Select",
+  "gesturesIgnoreVisionPro": "Ignore While Wearing Apple Vision Pro",
+  "gesturesDoubleTapFooter": "Tap your index finger and thumb together twice to control media playback or browse your Smart Stack.",
+  "gesturesWristCoverSection": "Wrist & Cover",
+  "gesturesWristFlick": "Wrist Flick",
+  "gesturesWristCoverFooter": "Flick your wrist away to dismiss alerts and timers, or cover the display with your palm to mute incoming alerts.",
+  "accessibilityTitle": "Accessibility",
+  "accessibilityVisionSection": "Vision",
+  "accessibilityZoom": "Zoom",
+  "accessibilityGrayscale": "Grayscale",
+  "accessibilityReduceTransparency": "Reduce Transparency",
+  "accessibilityIncreaseContrast": "Increase Contrast",
+  "accessibilityOnOffLabels": "On/Off Labels",
+  "accessibilityButtonShapes": "Button Shapes",
+  "accessibilityMinimumBrightness": "Minimum Brightness",
+  "accessibilityVisionFooter": "Minimum Brightness raises the dimmest display floor so text remains easier to read in dark environments.",
+  "accessibilityMotionSection": "Motion",
+  "accessibilityReduceMotion": "Reduce Motion",
+  "accessibilityAutoplayMessageEffects": "Auto-Play Message Effects",
+  "accessibilityMotionFooter": "Reduce Motion limits user interface animations, including icon parallax and app transitions.",
+  "accessibilityHearingSection": "Hearing",
+  "accessibilityMonoAudio": "Mono Audio",
+  "accessibilityAudioBalance": "Audio Balance",
+  "accessibilityAudioBalanceLeftShort": "L",
+  "accessibilityAudioBalanceRightShort": "R",
+  "accessibilityAudioBalanceCenter": "Center",
+  "accessibilityAudioBalanceLeft": "Left {percent}%",
+  "@accessibilityAudioBalanceLeft": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "accessibilityAudioBalanceRight": "Right {percent}%",
+  "@accessibilityAudioBalanceRight": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "accessibilityAudioBalanceFooter": "Combine left and right audio channels with Mono Audio, or adjust the stereo volume balance between left and right channels.",
+  "accessibilityMotorSection": "Motor",
+  "accessibilityAssistiveTouch": "AssistiveTouch",
+  "accessibilityQuickActions": "Quick Actions",
+  "accessibilityQuickActionsWhenAssistiveTouch": "When AssistiveTouch Is On",
+  "accessibilityQuickActionsOn": "On",
+  "accessibilityQuickActionsOff": "Off",
+  "accessibilityMotorFooter": "Use AssistiveTouch and Quick Actions to navigate Apple Watch and respond to alerts without touching the display.",
+  "privacySensorsTitle": "Privacy & Sensors",
+  "privacyHeartSection": "Heart & Notifications",
+  "privacyHighHrThreshold": "High Heart Rate Threshold",
+  "privacyLowHrThreshold": "Low Heart Rate Threshold",
+  "privacyHrBpmValue": "{bpm} BPM",
+  "@privacyHrBpmValue": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "privacyIrregularRhythmNotifications": "Irregular Rhythm Notifications",
+  "privacyCardioFitnessNotifications": "Cardio Fitness Notifications",
+  "privacyHeartFooter": "Apple Watch can alert you when your heart rate stays above or below a selected threshold while inactive, or when irregular rhythms or low cardio fitness are detected.",
+  "privacyHealthSensorsSection": "Health & Fitness Sensors",
+  "privacyFitnessTracking": "Fitness Tracking",
+  "privacyTimeInDaylight": "Time in Daylight",
+  "privacyHealthSensorsFooter": "Sensors measure body motion, respiratory rate during sleep, and ambient daylight exposure to populate Health and Activity metrics.",
+  "privacyBloodOxygenMeasurements": "Blood Oxygen Measurements",
+  "privacyBloodOxygenInSleep": "In Sleep Focus",
+  "privacyBloodOxygenInTheater": "In Theater Mode",
+  "privacyBloodOxygenFooter": "Allow background Blood Oxygen measurements during Sleep Focus or Theater Mode. The bright red sensor light may be visible in dark rooms.",
+  "privacyLockScreenSection": "Lock Screen Privacy",
+  "privacyShowComplicationsWhenLocked": "Show Complication Data When Locked",
+  "privacyShowComplicationsLockedFooter": "When off, personal data inside watch face complications is hidden whenever Apple Watch is locked.",
+  "updateTermsTitle": "Terms and Conditions",
+  "updateReadTerms": "Read Terms and Conditions",
+  "updateTermsAgree": "Agree",
+  "updateTermsLoadFailed": "Could not load the update agreement. Refresh status and try again.",
+  "updateTermsReady": "Review and accept Apple’s update agreement below before downloading.",
+  "updateTermsLegacyUnavailable": "watchOS 5 does not have an on-watch Software Update menu. Waiting for Apple’s update agreement to load here — check your Internet connection and tap Refresh Status to retry.",
+  "pingWatchTitle": "Ping Apple Watch",
+  "pingWatchQueued": "Ping sent to Apple Watch.",
+  "pingWatchFailed": "Could not ping Apple Watch.",
+  "restartWatchTitle": "Restart Apple Watch",
+  "restartWatchConfirmDetail": "This performs an ordinary restart of your Apple Watch and does not erase any data. Only one restart can be requested per connection session, and it is unavailable while editing watch faces.",
+  "restartWatchAction": "Restart",
+  "restartWatchQueued": "Restart requested. Your Apple Watch will reboot shortly.",
+  "restartWatchRejected": "Restart request rejected. Wait for watch face edits to finish or reconnect.",
+  "restartWatchUnavailable": "Restart is unavailable right now.",
+  "sysdiagnoseSectionTitle": "Watch Sysdiagnose",
+  "sysdiagnoseListArchives": "List Watch Sysdiagnose Archives",
+  "sysdiagnoseCollect": "Collect Watch Sysdiagnose",
+  "sysdiagnoseCollectConfirmTitle": "Collect Watch Sysdiagnose?",
+  "sysdiagnoseCollectConfirmDetail": "This starts a non-destructive diagnostic capture on your Apple Watch. It takes several minutes and does not erase any data.",
+  "sysdiagnoseCollectAction": "Collect",
+  "sysdiagnoseRequestQueued": "Request queued. Waiting for Watch reply.",
+  "sysdiagnoseRequestFailed": "Sysdiagnose request could not be sent.",
+  "sysdiagnoseArchivesCount": "{count, plural, =0{No sysdiagnose archives on Apple Watch} one{1 archive on Apple Watch} other{{count} archives on Apple Watch}}",
+  "@sysdiagnoseArchivesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "clockNewAlarm": "New Watch Alarm",
+  "clockEditAlarm": "Edit Watch Alarm",
+  "clockAlarmEditAction": "Edit",
+  "clockAlarmDeleteAction": "Delete",
+  "clockAlarmSaveAction": "Save",
+  "clockRepeatNever": "Never",
+  "clockRepeatEveryDay": "Every day",
+  "clockRepeatWeekdays": "Weekdays",
+  "clockRepeatWeekends": "Weekends",
+  "weekdayMonShort": "Mon",
+  "weekdayTueShort": "Tue",
+  "weekdayWedShort": "Wed",
+  "weekdayThuShort": "Thu",
+  "weekdayFriShort": "Fri",
+  "weekdaySatShort": "Sat",
+  "weekdaySunShort": "Sun",
+  "clockAppUnavailableDirectOk": "Android Clock mirroring requires AOSP Clock. Direct Watch alarms and timers work without it.",
+  "clockRootRequiredDirectOk": "Android Clock mirroring requires a rooted Bridge connection. Direct Watch alarms and timers work without root.",
+  "wifiSecurityLabel": "Security",
+  "wifiSecurityWpa2": "WPA2",
+  "wifiSecurityWpa2Wpa3": "WPA2/3",
+  "wifiSecurityWpa3": "WPA3",
+  "wifiHiddenNetwork": "Hidden Network",
+  "healthConnectNewPermissionsHint": "New Health Connect permissions are available to grant."
 }

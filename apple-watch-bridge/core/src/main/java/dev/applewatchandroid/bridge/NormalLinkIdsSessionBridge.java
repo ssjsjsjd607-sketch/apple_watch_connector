@@ -23,6 +23,12 @@ import java.util.List;
  */
 final class NormalLinkIdsSessionBridge
         implements AutoCloseable {
+    /** Reserve 8 ERTM slots so Shoes bulk downloads never starve IDS/Health/Control. */
+    private static final int INTERNET_RELAY_ERTM_CEILING =
+            L2capErtmSession.TARGET_TX_WINDOW - 8;
+    /** Cap per-poll Internet Relay burst so BLE RX and IDS frames interleave smoothly. */
+    private static final int INTERNET_RELAY_MAX_BURST_FRAMES = 3;
+
     private final NormalLinkPipeSession normalLink;
     private final IdsModernSessionCoordinator ids;
     private final List<DeferredIpv6> deferredIpv6 =
@@ -30,8 +36,10 @@ final class NormalLinkIdsSessionBridge
 
     private boolean poisoned;
     private boolean closed;
+    private long idsIpv6FramesEmitted;
     private List<NativeApplicationServiceDiscovery.Endpoint> nativeSnapshotEndpoints = List.of();
     private NativeQuicSession nativeQuic;
+    private WatchInternetRelaySession internetRelay;
 
     NormalLinkIdsSessionBridge(
             NormalLinkPipeSession normalLink,
@@ -47,6 +55,22 @@ final class NormalLinkIdsSessionBridge
 
     IdsModernSessionCoordinator ids() {
         return ids;
+    }
+
+    List<byte[]> sendCallMedia(java.util.UUID session, byte[] media) {
+        requireUsable();
+        byte[] local = normalLink.localClassD(), remote = normalLink.remoteClassD(), packet = null;
+        try {
+            packet = ids.callMedia.send(session, local, remote, media);
+            byte[] frame = normalLink.sendIpv6(OrdinaryIkeAuth.DataClass.CLASS_D, packet);
+            // Drop voice under congestion instead of adding it to the application queue.
+            return frame == null ? List.of() : List.of(frame);
+        } finally { wipe(local); wipe(remote); wipe(packet); }
+    }
+
+    Output sendCallSessionData(int command, byte[] payload) {
+        requireUsable();
+        return route(ids.sendCallSessionData(command, payload));
     }
 
     Output startControl() {
@@ -105,6 +129,10 @@ final class NormalLinkIdsSessionBridge
         return route(ids.sendApplicationData(topic, payload));
     }
 
+    String observedPeerProductVersion() { return ids.observedPeerProductVersion(); }
+    String observedPeerBuildVersion() { return ids.observedPeerBuildVersion(); }
+    Output sendSoftwareUpdateRequest(byte[] payload) { return route(ids.sendSoftwareUpdateRequest(payload)); }
+
     Output sendHealthSyncRequest(byte[] encrypted,java.util.UUID message) {
         requireUsable();return route(ids.sendHealthSyncRequest(encrypted,message));
     }
@@ -128,9 +156,24 @@ final class NormalLinkIdsSessionBridge
                 topic, payload, outgoingResponseIdentifier));
     }
 
+    Output sendBulletinImageResource(byte[] payload) {
+        requireUsable();
+        return route(ids.sendBulletinImageResource(payload));
+    }
+
+    Output sendCounterpartCatalog(byte[] payload, String responseTo) {
+        requireUsable();
+        return route(ids.sendCounterpartCatalog(payload, responseTo));
+    }
+
     Output sendApplicationDictionary(String topic, byte[] payload) {
         requireUsable();
         return route(ids.sendApplicationDictionary(topic, payload));
+    }
+
+    Output sendApplicationDictionaryWithExpiry(String topic, byte[] payload, long expirySeconds) {
+        requireUsable();
+        return route(ids.sendApplicationDictionaryWithExpiry(topic, payload, expirySeconds));
     }
 
     Output sendClassDRequestWithClientAcknowledgement(NanoRegistryClassDCodec.ApplicationMessage message) {
@@ -246,6 +289,12 @@ final class NormalLinkIdsSessionBridge
                 && (ids.hasPendingApplicationFrames() || !deferredIpv6.isEmpty());
     }
 
+    boolean hasPendingIdsApplicationFrames() {
+        return !poisoned
+                && !closed
+                && ids.hasPendingApplicationFrames();
+    }
+
     Output flushPendingApplicationFrames() {
         requireUsable();
         return route(
@@ -333,8 +382,72 @@ final class NormalLinkIdsSessionBridge
     List<byte[]> pollLinkDirectorAnnouncements(long nowMillis) {
         requireUsable();
         List<byte[]> frames = new ArrayList<>(normalLink.pollLinkDirectorAnnouncements(nowMillis));
+        drainDeferredIpv6Into(frames);
         if (nativeQuic != null) frames.addAll(nativeQuic.poll(normalLink));
+        pollInternetRelayInto(frames);
         return frames;
+    }
+
+    private void pollInternetRelayInto(List<byte[]> ertmFrames) {
+        drainDeferredIpv6Into(ertmFrames);
+        if (internetRelay == null || !deferredIpv6.isEmpty() || ids.hasPendingApplicationFrames()) {
+            return;
+        }
+        int[] emitted = {0};
+        internetRelay.pollPackets((dataClass, clearIpv6) -> {
+            if (emitted[0] >= INTERNET_RELAY_MAX_BURST_FRAMES
+                    || normalLink.ertmOutstandingCount() >= INTERNET_RELAY_ERTM_CEILING) {
+                return false;
+            }
+            byte[] frame = normalLink.sendIpv6(dataClass, clearIpv6);
+            if (frame == null) {
+                return false;
+            }
+            ertmFrames.add(frame);
+            emitted[0]++;
+            return true;
+        });
+    }
+
+    void enableInternetRelay(java.util.function.Consumer<String> log) {
+        requireUsable();
+        if (internetRelay != null) {
+            return;
+        }
+        byte[] localD = normalLink.localClassD();
+        try {
+            internetRelay = WatchInternetRelaySession.create(normalLink, log);
+            normalLink.enableProxyAnnouncement(localD, ShoesProxyCodec.PROXY_PORT, log);
+            log.accept("INTERNET RELAY: userspace Shoes proxy ready on port="
+                    + ShoesProxyCodec.PROXY_PORT + "; announcing 0xC60D on Class C.");
+        } finally {
+            wipe(localD);
+        }
+    }
+
+    /** Explicitly opts in to AirTraffic dedicated raw-stream channels (off by default). */
+    void enableAirTrafficChannel(java.util.function.Consumer<String> log) {
+        requireUsable();
+        ids.setEncryptedChannelPolicy(IdsEncryptedChannelPolicy.composite(
+                ids.encryptedChannelPolicy(),
+                IdsEncryptedChannelPolicy.airTraffic()));
+        if (log != null) {
+            log.accept("IDS AIRTRAFFIC: opted in to com.apple.private.alloy.airtraffic raw-stream channel (off by default).");
+        }
+    }
+
+    Output sendRawStreamBytes(String connectorService, byte[] rawBytes) {
+        requireUsable();
+        return route(ids.sendRawStreamBytes(connectorService, rawBytes));
+    }
+
+    boolean hasActiveInternetRelayFlows() {
+        return !poisoned && !closed && internetRelay != null && internetRelay.hasActiveFlows();
+    }
+
+    boolean proxyAnnouncementAcknowledged() {
+        requireUsable();
+        return normalLink.proxyAnnouncementAcknowledged();
     }
 
     void discoverNativeSnapshotService(NativeApplicationServiceDiscovery discovery,
@@ -423,8 +536,17 @@ final class NormalLinkIdsSessionBridge
             NormalLinkPipeSession.DeliveredIp packet,
             List<byte[]> ertmFrames,
             List<NormalLinkPipeSession.DeliveredIp> passthroughIp) {
+        if (ids.callMedia.hasLanes()) {
+            byte[] local = normalLink.localClassD(), remote = normalLink.remoteClassD();
+            try { if (ids.callMedia.accept(packet, local, remote)) return; }
+            finally { wipe(local); wipe(remote); }
+        }
         if (nativeQuic != null && nativeQuic.accept(packet)) {
             ertmFrames.addAll(nativeQuic.poll(normalLink));
+            return;
+        }
+        if (internetRelay != null && internetRelay.accept(packet)) {
+            pollInternetRelayInto(ertmFrames);
             return;
         }
         byte[] icmpReply =
@@ -454,6 +576,22 @@ final class NormalLinkIdsSessionBridge
         requireUsable();
         return route(
                 ids.retransmitTcpOutstanding());
+    }
+
+    void observeTcpRetransmitTimers(long nowMs) {
+        requireUsable();
+        ids.observeTcpRetransmitTimers(nowMs);
+    }
+
+    void resetTcpRetransmitTimers() {
+        requireUsable();
+        ids.resetTcpRetransmitTimers();
+    }
+
+    Output retransmitDueTcpOutstanding(long nowMs) {
+        requireUsable();
+        return route(
+                ids.retransmitDueTcpOutstanding(nowMs));
     }
 
     byte[] copyOldestUnacknowledgedErtmFrame() {
@@ -498,6 +636,8 @@ final class NormalLinkIdsSessionBridge
                     normal.controlMessages());
             delivered.addAll(
                     normal.deliveredIp());
+            drainDeferredIpv6Into(
+                    ertmFrames);
             for (NormalLinkPipeSession.DeliveredIp packet :
                     delivered) {
                 if (isIdsPacket(
@@ -653,9 +793,19 @@ final class NormalLinkIdsSessionBridge
         return normalLink.ertmOutstandingCount();
     }
 
+    boolean ertmTransmitBlocked() {
+        requireUsable();
+        return normalLink.ertmTransmitBlocked();
+    }
+
     long tcpUnacknowledgedSendBytes() {
         requireUsable();
         return ids.tcpUnacknowledgedSendBytes();
+    }
+
+    long tcpAcknowledgementProgress() {
+        requireUsable();
+        return ids.tcpAcknowledgementProgress();
     }
 
     String tcpUnacknowledgedSendSummary() {
@@ -747,6 +897,7 @@ final class NormalLinkIdsSessionBridge
                         clearIpv6);
                 if (frame != null) {
                     ertmFrames.add(frame);
+                    idsIpv6FramesEmitted++;
                 } else {
                     // The ERTM transmit window is full. The IDS coordinator has
                     // already accounted for this packet as sent, so dropping it
@@ -776,10 +927,15 @@ final class NormalLinkIdsSessionBridge
                 return;
             }
             ertmFrames.add(frame);
+            idsIpv6FramesEmitted++;
             deferredIpv6.remove(0);
             wipe(
                     head.clearIpv6Packet);
         }
+    }
+
+    long idsIpv6FramesEmitted() {
+        return idsIpv6FramesEmitted;
     }
 
     boolean hasDeferredIpv6() {
@@ -871,6 +1027,7 @@ final class NormalLinkIdsSessionBridge
         closed = true;
         nativeSnapshotEndpoints = List.of();
         if (nativeQuic != null) { nativeQuic.close(); nativeQuic = null; }
+        if (internetRelay != null) { internetRelay.close(); internetRelay = null; }
         closeOwnedSessions();
     }
 

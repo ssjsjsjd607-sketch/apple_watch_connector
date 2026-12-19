@@ -16,6 +16,7 @@ import 'native_face_templates_screen.dart';
 import 'native_face_presentation.dart';
 import 'native_face_import_screen.dart';
 import 'native_face_preview.dart';
+import 'studio/custom_face_studio_screen.dart';
 
 class NativeFacesScreen extends StatefulWidget {
   final bool importOnOpen;
@@ -55,9 +56,10 @@ class _NativeFacesScreenState extends State<NativeFacesScreen> {
         _autoRefreshedEpoch != collection.epoch &&
         !controller.busy &&
         (!collection.complete ||
-            DateTime.now().millisecondsSinceEpoch -
-                    (collection.observedAt ?? 0) >
-                240000)) {
+            (widget.gallery &&
+                DateTime.now().millisecondsSinceEpoch -
+                        (collection.observedAt ?? 0) >
+                    240000))) {
       _autoRefreshedEpoch = collection.epoch;
       await controller.refresh();
     }
@@ -72,7 +74,9 @@ class _NativeFacesScreenState extends State<NativeFacesScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_loadProfiles());
+    if (!NativeFaceGallery.isLoaded) {
+      unawaited(_loadProfiles());
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final controller = context.read<WatchProvider>().nativeFaces;
@@ -146,13 +150,20 @@ class _NativeFacesScreenState extends State<NativeFacesScreen> {
     return CupertinoPageScaffold(
       backgroundColor: IosColors.systemBackground,
       navigationBar: CupertinoNavigationBar(
+        backgroundColor: IosColors.barBackground,
+        border: const Border(
+          bottom: BorderSide(color: IosColors.hairlineBorder, width: 0.5),
+        ),
         middle: Text(
           widget.gallery
-              ? Strings.current.faceGallery
-              : Strings.current.manageWatchFaces,
+              ? Strings.of(context).faceGallery
+              : Strings.of(context).manageWatchFaces,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,
+          minimumSize: const Size(44, 44),
           onPressed: controller.canMutate && !_openingImport ? _import : null,
           child: _openingImport
               ? const CupertinoActivityIndicator()
@@ -180,24 +191,41 @@ class _NativeFacesScreenState extends State<NativeFacesScreen> {
                       leading: switch (NativeFaceOptions.profile(face)) {
                         final template? => NativeFacePreview(
                           template: template,
-                          configuration: face.configuration,
+                          configuration: face.cachedConfiguration,
+                          configurationKey: face.cachedConfigurationKey,
                           fallbackToDefault: false,
+                          monogramText: context
+                              .read<WatchProvider>()
+                              .monogramSync
+                              .text,
+                          complicationCatalog:
+                              collection.cachedComplicationCatalog,
                         ),
                         _ => const Icon(CupertinoIcons.clock),
                       },
                       subtitle: nativeFaceSummary(face),
-                      trailingText: id == collection.selected
+                      trailingText: id == controller.activeSelectedId
                           ? Strings.current.selectedOnWatch
                           : null,
-                      onTap: () => Navigator.of(context).push(
-                        CupertinoPageRoute(
-                          builder: (_) => NativeFaceEditorScreen(
-                            face: face,
-                            pair: collection.pair!,
-                            epoch: collection.epoch!,
+                      trailing:
+                          id != controller.activeSelectedId &&
+                              collection.complete
+                          ? _buildQuickSelectButton(controller, id)
+                          : null,
+                      onTap: () {
+                        final pair = collection.pair;
+                        final epoch = collection.epoch;
+                        if (pair == null || epoch == null) return;
+                        Navigator.of(context).push(
+                          CupertinoPageRoute(
+                            builder: (_) => NativeFaceEditorScreen(
+                              face: face,
+                              pair: pair,
+                              epoch: epoch,
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                 CupertinoButton(
                   onPressed: collection.connected && !controller.busy
@@ -211,6 +239,17 @@ class _NativeFacesScreenState extends State<NativeFacesScreen> {
             ),
             IosListSection(
               children: [
+                IosListTile(
+                  title: Strings.of(context).customFaceStudioNew,
+                  subtitle: Strings.of(context).customFaceStudioSubtitle,
+                  icon: CupertinoIcons.wand_stars,
+                  iconBackgroundColor: IosColors.systemIndigo,
+                  onTap: () => Navigator.of(context, rootNavigator: true).push(
+                    CupertinoPageRoute(
+                      builder: (_) => const CustomFaceStudioScreen(),
+                    ),
+                  ),
+                ),
                 IosListTile(
                   title: Strings.current.nativeFaceAdd,
                   icon: CupertinoIcons.add,
@@ -279,6 +318,24 @@ class _NativeFacesScreenState extends State<NativeFacesScreen> {
                 ],
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickSelectButton(NativeFaceController controller, String id) {
+    return CupertinoButton(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      minimumSize: const Size(44, 30),
+      color: IosColors.systemOrange.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(14),
+      onPressed: controller.canSelect ? () => controller.select(id) : null,
+      child: Text(
+        Strings.current.nativeFaceSetActive,
+        style: const TextStyle(
+          color: IosColors.systemOrange,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

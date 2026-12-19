@@ -24,10 +24,11 @@ final class NativeHealthIncomingPolicy {
                 || message.pair==null || message.epoch==null || message.identity==null)
             throw new IllegalArgumentException("Missing Health manager preflight context");
         boolean restored=profile!=null && profile.phase()==HealthSyncStateStore.Phase.REMOTE_FINISHED;
-        boolean protocol=profile!=null && profile.version()==message.identity.version();
+        boolean protocol=profile!=null && profile.version()==message.identity.version()
+                && HealthSyncStateStore.protocolVersionForBuild(context.build)==profile.version();
         boolean identity=profile!=null && profile.identity().equals(message.identity);
         Reason held=null;
-        if(!NativeHealthTypeCatalog.BUILD.equals(context.build))held=Reason.FOREIGN_BUILD;
+        if(!NativeHealthTypeCatalog.isSupportedBuild(context.build))held=Reason.FOREIGN_BUILD;
         else if(profile==null)held=Reason.PROFILE_UNAVAILABLE;
         else if(!context.pair.equals(message.pair) || !profile.pair().equals(context.pair)
                 || !profile.local().equals(context.local) || !profile.peer().equals(context.peer))held=Reason.FOREIGN_PAIR;

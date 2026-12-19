@@ -1,125 +1,210 @@
-import '../../l10n/strings.dart';
+import 'dart:async';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../l10n/strings.dart';
+import '../../models/watch_device.dart';
+import '../../models/watch_telemetry.dart';
 import '../../providers/watch_provider.dart';
+import '../../theme/companion_spacing.dart';
 import '../../theme/ios_colors.dart';
 import '../../widgets/ios_list_section.dart';
 import '../../widgets/ios_list_tile.dart';
-import '../../models/watch_telemetry.dart';
+import '../../widgets/ios_nav_bar.dart';
+import '../../widgets/liquid_glass/liquid_glass_tab_bar.dart';
 import '../../widgets/watch_telemetry_panel.dart';
 
-class AboutDeviceScreen extends StatelessWidget {
+class AboutDeviceScreen extends StatefulWidget {
   const AboutDeviceScreen({super.key});
 
   @override
+  State<AboutDeviceScreen> createState() => _AboutDeviceScreenState();
+}
+
+class _AboutDeviceScreenState extends State<AboutDeviceScreen> {
+  String? _copiedLabel;
+  Timer? _copiedTimer;
+
+  bool _isKnown(String value) => value.isNotEmpty && value != '—';
+
+  @override
+  void dispose() {
+    _copiedTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copyValue(String label, String value) async {
+    HapticFeedback.selectionClick();
+    await Clipboard.setData(ClipboardData(text: value));
+    if (!mounted) return;
+    _copiedTimer?.cancel();
+    setState(() => _copiedLabel = label);
+    _copiedTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted) setState(() => _copiedLabel = null);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final provider = context.watch<WatchProvider>();
-    final watch = provider.device;
+    final watch = context.select<WatchProvider, WatchDevice>((p) => p.device);
+    final refreshDeviceInfo = context.read<WatchProvider>().refreshDeviceInfo;
     final data = watch.telemetry;
+    final s = Strings.of(context);
+    final bottomClearance = LiquidGlassChromeScope.bottomClearanceOf(context);
+
+    final hasMaterial = _isKnown(watch.caseMaterial);
+    final hasSize = _isKnown(watch.caseSize);
+    final caseValue = hasMaterial && hasSize
+        ? '${watch.caseMaterial} • ${watch.caseSize}'
+        : hasMaterial
+        ? watch.caseMaterial
+        : watch.caseSize;
+
+    final hasBluetooth = _isKnown(watch.bluetoothAddress);
+    final hasWifi = _isKnown(watch.wifiAddress);
+    final hasSeId = _isKnown(watch.seId);
+    final hasNetworkSection = hasBluetooth || hasWifi || hasSeId;
 
     return CupertinoPageScaffold(
       backgroundColor: IosColors.systemBackground,
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: Color(0xCC121212),
-        middle: Text(Strings.current.about),
-        previousPageTitle: Strings.current.general,
+      navigationBar: iosNavigationBar(
+        title: s.about,
+        previousPageTitle: s.general,
       ),
-      child: SafeArea(
-        child: ListView(
-          children: [
-            const SizedBox(height: 12),
+      child: ListView(
+        padding: EdgeInsets.only(
+          top: MediaQuery.paddingOf(context).top + 66,
+          bottom: bottomClearance,
+        ),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: CompanionSpacing.pageInset,
+            ),
+            child: WatchTelemetryPanel(
+              telemetry: data,
+              connected: watch.isConnected,
+              refresh: refreshDeviceInfo,
+            ),
+          ),
+          if (_copiedLabel != null)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: WatchTelemetryPanel(
-                telemetry: data,
-                connected: watch.isConnected,
-                refresh: provider.refreshDeviceInfo,
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+              child: Text(
+                '${s.copiedToClipboard}: $_copiedLabel',
+                style: const TextStyle(
+                  color: IosColors.systemGreen,
+                  fontSize: 13,
+                ),
               ),
             ),
-            IosListSection(
-              children: [
+          IosListSection(
+            header: watch.isConnected ? s.connected : null,
+            children: [
+              IosListTile(
+                title: s.name,
+                trailingText: watch.name,
+                showChevron: false,
+              ),
+              IosListTile(
+                title: s.model,
+                trailingText: watch.model,
+                showChevron: false,
+              ),
+              IosListTile(
+                title: s.modelNumber,
+                trailingText: watch.modelIdentifier,
+                showChevron: false,
+                onTap: _isKnown(watch.modelIdentifier)
+                    ? () => _copyValue(s.modelNumber, watch.modelIdentifier)
+                    : null,
+              ),
+              if (hasMaterial || hasSize)
                 IosListTile(
-                  title: Strings.current.name,
-                  trailingText: watch.name,
+                  title: s.watchCase,
+                  trailingText: caseValue,
                   showChevron: false,
                 ),
+              IosListTile(
+                title: s.watchosVersion,
+                trailingText: watch.watchOsVersion,
+                showChevron: false,
+                onTap: _isKnown(watch.watchOsVersion)
+                    ? () => _copyValue(s.watchosVersion, watch.watchOsVersion)
+                    : null,
+              ),
+              if (_isKnown(watch.serialNumber))
                 IosListTile(
-                  title: Strings.current.model,
-                  trailingText: watch.model,
-                  showChevron: false,
-                ),
-                IosListTile(
-                  title: Strings.current.modelNumber,
-                  trailingText: watch.modelIdentifier,
-                  showChevron: false,
-                ),
-                IosListTile(
-                  title: Strings.current.watchCase,
-                  trailingText: '${watch.caseMaterial} • ${watch.caseSize}',
-                  showChevron: false,
-                ),
-                IosListTile(
-                  title: Strings.current.watchosVersion,
-                  trailingText: watch.watchOsVersion,
-                  showChevron: false,
-                ),
-                IosListTile(
-                  title: Strings.current.serialNumber,
+                  title: s.serialNumber,
                   trailingText: watch.serialNumber,
                   showChevron: false,
+                  onTap: () => _copyValue(s.serialNumber, watch.serialNumber),
                 ),
-              ],
-            ),
+              if (_isKnown(watch.id))
+                IosListTile(
+                  title: s.pairedIdentity,
+                  trailingText: watch.id,
+                  showChevron: false,
+                  onTap: () => _copyValue(s.pairedIdentity, watch.id),
+                ),
+            ],
+          ),
+          if (hasNetworkSection)
             IosListSection(
-              header: Strings.current.networkAddresses,
+              header: s.networkAddresses,
               children: [
-                IosListTile(
-                  title: Strings.current.bluetooth,
-                  trailingText: watch.bluetoothAddress,
-                  showChevron: false,
-                ),
-                IosListTile(
-                  title: Strings.current.wiFiAddress,
-                  trailingText: watch.wifiAddress,
-                  showChevron: false,
-                ),
-                IosListTile(
-                  title: 'SEID',
-                  trailingText: watch.seId.isNotEmpty ? watch.seId : '—',
-                  showChevron: false,
-                ),
-              ],
-            ),
-            IosListSection(
-              header: Strings.current.storage,
-              children: [
-                IosListTile(
-                  title: Strings.current.available,
-                  trailingText: WatchTelemetry.formatBytes(
-                    data.availableStorageBytes,
+                if (hasBluetooth)
+                  IosListTile(
+                    title: s.bluetooth,
+                    trailingText: watch.bluetoothAddress,
+                    showChevron: false,
+                    onTap: () =>
+                        _copyValue(s.bluetooth, watch.bluetoothAddress),
                   ),
-                  showChevron: false,
-                ),
-                IosListTile(
-                  title: Strings.current.songs,
-                  trailingText: data.numberOfSongs?.toString() ?? '—',
-                  showChevron: false,
-                ),
-                IosListTile(
-                  title: Strings.current.photos,
-                  trailingText: data.numberOfPhotos?.toString() ?? '—',
-                  showChevron: false,
-                ),
-                IosListTile(
-                  title: Strings.current.userApps,
-                  trailingText: data.numberOfApps?.toString() ?? '—',
-                  showChevron: false,
-                ),
+                if (hasWifi)
+                  IosListTile(
+                    title: s.wiFiAddress,
+                    trailingText: watch.wifiAddress,
+                    showChevron: false,
+                    onTap: () => _copyValue(s.wiFiAddress, watch.wifiAddress),
+                  ),
+                if (hasSeId)
+                  IosListTile(
+                    title: 'SEID',
+                    trailingText: watch.seId,
+                    showChevron: false,
+                    onTap: () => _copyValue('SEID', watch.seId),
+                  ),
               ],
             ),
-          ],
-        ),
+          IosListSection(
+            header: s.storage,
+            children: [
+              IosListTile(
+                title: s.available,
+                trailingText: WatchTelemetry.formatBytes(
+                  data.availableStorageBytes,
+                ),
+                showChevron: false,
+              ),
+              IosListTile(
+                title: s.songs,
+                trailingText: data.numberOfSongs?.toString() ?? '—',
+                showChevron: false,
+              ),
+              IosListTile(
+                title: s.photos,
+                trailingText: data.numberOfPhotos?.toString() ?? '—',
+                showChevron: false,
+              ),
+              IosListTile(
+                title: s.userApps,
+                trailingText: data.numberOfApps?.toString() ?? '—',
+                showChevron: false,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

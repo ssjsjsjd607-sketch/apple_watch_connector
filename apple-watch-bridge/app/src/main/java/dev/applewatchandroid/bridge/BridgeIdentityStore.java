@@ -62,6 +62,8 @@ final class BridgeIdentityStore {
         } finally { record.destroy(); }
     }
     boolean storePairing(String encoded, String operationalPairing) {
+        boolean[] newGeneration = {false};
+        boolean stored;
         synchronized (FILE_LOCK) {
             if (operationalPairing != null) {
                 byte[] bytes = null;
@@ -75,11 +77,78 @@ final class BridgeIdentityStore {
                     return false;
                 } finally { if (record != null) record.destroy(); wipe(bytes); }
             }
-            return persistEncryptedPairingSession(encoded);
+            stored = persistEncryptedPairingSession(encoded, newGeneration);
         }
+        if (stored && newGeneration[0]) {
+            clearWatchSettingsForNewGeneration(context);
+        }
+        return stored;
     }
     boolean storeBond(String encoded) {
         synchronized (FILE_LOCK) { return persistEncryptedBondSecret(encoded); }
+    }
+    boolean forgetPairing(String expectedPairId) {
+        String unlockPair = expectedPairId;
+        boolean removed;
+        synchronized (FILE_LOCK) {
+            if (encryptedPairingSessionFile.isFile()) {
+                PairingSessionRecord existing = null;
+                try {
+                    existing = readRecord();
+                    String actual = OperationalSessionPolicy.pairingId(existing);
+                    if (actual != null) unlockPair = actual;
+                    if (actual != null && expectedPairId != null && !expectedPairId.isEmpty()
+                            && !actual.equals(expectedPairId)) {
+                        return false;
+                    }
+                } catch (Exception unreadable) {
+                    // Allow owner to clear a corrupted or undecryptable pairing record.
+                } finally {
+                    if (existing != null) existing.destroy();
+                }
+            }
+            removed = deleteIfPresent(encryptedPairingSessionFile);
+            deleteIfPresent(new File(encryptedPairingSessionFile.getPath() + ".bak"));
+            deleteIfPresent(encryptedBondFile);
+            deleteIfPresent(new File(encryptedBondFile.getPath() + ".bak"));
+            context.getSharedPreferences("watch_operating_mode", Context.MODE_PRIVATE)
+                    .edit()
+                    .remove("owner_confirmed_pairing")
+                    .remove("owner_confirmed_at")
+                    .putBoolean("operational_service_enabled", false)
+                    .commit();
+        }
+        AppleWatchNotificationListenerService.onUnpaired();
+        NotificationMirrorStore.purgeAll(context);
+        new NotificationRelaySettings(context).clearWatchNotificationSettings();
+        WatchSettingsStore.clearAll(context);
+        HealthObservationDatabase.clearMemoryCacheAndKeys();
+        if (!removed) return false;
+        AndroidWatchUnlockAgent.enabled(context, false);
+        if (unlockPair != null && !unlockPair.isEmpty()) {
+            try { WatchUnlockKeyStore.forget(context, java.util.UUID.fromString(unlockPair)); }
+            catch (Exception unavailable) { appendLog("WATCH UNLOCK key cleanup unavailable"); }
+        }
+        appendLog("PAIRING REMOVED: saved watch pairing cleared by owner.");
+        return true;
+    }
+    private static boolean deleteIfPresent(File file) {
+        if (!file.exists()) return true;
+        try {
+            long len = file.length();
+            if (len > 0 && len <= PairingSessionEnvelope.MAX_CONTAINER_LENGTH) {
+                try (RandomAccessFile raf = new RandomAccessFile(file, "rw")) {
+                    byte[] zeros = new byte[4096];
+                    long remaining = len;
+                    while (remaining > 0) {
+                        int chunk = (int) Math.min(zeros.length, remaining);
+                        raf.write(zeros, 0, chunk);
+                        remaining -= chunk;
+                    }
+                } catch (IOException ignored) { }
+            }
+        } catch (SecurityException ignored) { }
+        return file.delete() || !file.exists();
     }
     byte[] decryptBond() throws Exception {
         synchronized (FILE_LOCK) { return decryptStoredBondSecret(); }
@@ -104,6 +173,79 @@ final class BridgeIdentityStore {
                 return identity.encryptClassA(plaintext,peerPublicIdentity,new java.security.SecureRandom());
             } finally { wipe(sealed); }
         }
+    }
+    byte[] encryptControlChannel(byte[] plaintext, byte[] peerClassDPublicKey) throws Exception {
+        synchronized (FILE_LOCK) {
+            byte[] sealed = readBoundedFile(new File(getFilesDir(), "ids-message-protection.v1.aesgcm"), 32 * 1024);
+            try (var identity = IdsMessageProtectionIdentity.open(sealed,
+                    getOrCreateEncryptionKey("apple-watch-bridge.ids-message-protection.v1"))) {
+                return identity.encryptClassD(plaintext, peerClassDPublicKey, new java.security.SecureRandom());
+            } finally { wipe(sealed); }
+        }
+    }
+    byte[] decryptControlChannel(byte[] encrypted, byte[] peerClassDPublicKey) throws Exception {
+        synchronized (FILE_LOCK) {
+            byte[] sealed = readBoundedFile(new File(getFilesDir(), "ids-message-protection.v1.aesgcm"), 32 * 1024);
+            try (var identity = IdsMessageProtectionIdentity.open(sealed,
+                    getOrCreateEncryptionKey("apple-watch-bridge.ids-message-protection.v1"))) {
+                return identity.decryptClassD(encrypted, peerClassDPublicKey);
+            } finally { wipe(sealed); }
+        }
+    }
+    byte[] decryptControlChannelUnverified(byte[] encrypted) throws Exception {
+        synchronized (FILE_LOCK) {
+            byte[] sealed = readBoundedFile(new File(getFilesDir(), "ids-message-protection.v1.aesgcm"), 32 * 1024);
+            try (var identity = IdsMessageProtectionIdentity.open(sealed,
+                    getOrCreateEncryptionKey("apple-watch-bridge.ids-message-protection.v1"))) {
+                return identity.decryptClassDWithoutPeerKey(encrypted);
+            } finally { wipe(sealed); }
+        }
+    }
+    byte[] copyLocalOtrSigningPoint(int wireProtectionClass) throws Exception {
+        synchronized (FILE_LOCK) {
+            byte[] sealed = readBoundedFile(new File(getFilesDir(), "ids-message-protection.v1.aesgcm"), 32 * 1024);
+            try (var identity = IdsMessageProtectionIdentity.open(sealed,
+                    getOrCreateEncryptionKey("apple-watch-bridge.ids-message-protection.v1"))) {
+                return identity.copyOtrSigningPoint65(wireProtectionClass);
+            } finally { wipe(sealed); }
+        }
+    }
+    byte[] signOtrAkeHash(int wireProtectionClass, byte[] mbHash32) throws Exception {
+        synchronized (FILE_LOCK) {
+            byte[] sealed = readBoundedFile(new File(getFilesDir(), "ids-message-protection.v1.aesgcm"), 32 * 1024);
+            try (var identity = IdsMessageProtectionIdentity.open(sealed,
+                    getOrCreateEncryptionKey("apple-watch-bridge.ids-message-protection.v1"))) {
+                return identity.signOtrAkeHash(wireProtectionClass, mbHash32, new java.security.SecureRandom());
+            } finally { wipe(sealed); }
+        }
+    }
+    IdsControlChannelCrypto controlChannelCrypto() {
+        return new IdsControlChannelCrypto() {
+            @Override
+            public byte[] encryptControlMessage(byte[] plaintext, byte[] peerClassDPublicKey) throws Exception {
+                return encryptControlChannel(plaintext, peerClassDPublicKey);
+            }
+
+            @Override
+            public byte[] decryptControlMessage(byte[] encrypted, byte[] peerClassDPublicKey) throws Exception {
+                return decryptControlChannel(encrypted, peerClassDPublicKey);
+            }
+
+            @Override
+            public byte[] decryptControlMessageUnverified(byte[] encrypted) throws Exception {
+                return decryptControlChannelUnverified(encrypted);
+            }
+
+            @Override
+            public byte[] copyLocalOtrSigningPoint(int wireProtectionClass) throws Exception {
+                return BridgeIdentityStore.this.copyLocalOtrSigningPoint(wireProtectionClass);
+            }
+
+            @Override
+            public byte[] signOtrAkeHash(int wireProtectionClass, byte[] mbHash32) throws Exception {
+                return BridgeIdentityStore.this.signOtrAkeHash(wireProtectionClass, mbHash32);
+            }
+        };
     }
     String idsIdentifier() throws Exception {
         synchronized (FILE_LOCK) { return loadOrCreateIdsDeviceIdentifier(); }
@@ -187,7 +329,8 @@ final class BridgeIdentityStore {
     }
 
     private boolean persistEncryptedPairingSession(
-            String encoded) {
+            String encoded,
+            boolean[] newGeneration) {
         byte[] plaintext = null;
         byte[] oldContainer = null;
         byte[] oldPlaintext = null;
@@ -262,6 +405,10 @@ final class BridgeIdentityStore {
                             readbackPlaintext)) {
                 throw new IllegalStateException(
                         "Pairing session encrypted readback mismatch");
+            }
+            if (isNewPairingGeneration(incoming, existing)) {
+                NotificationMirrorStore.purgeOtherPairings(context, OperationalSessionPolicy.pairingId(incoming));
+                newGeneration[0] = true;
             }
             return true;
         } catch (Exception error) {
@@ -364,6 +511,17 @@ final class BridgeIdentityStore {
                         + System.currentTimeMillis()
                         + ".aesgcm");
         writeAtomicFile(archive, oldContainer);
+    }
+
+    static boolean isNewPairingGeneration(
+            PairingSessionRecord incoming,
+            PairingSessionRecord existing) {
+        return incoming != null && (existing == null || !sameGeneration(incoming, existing));
+    }
+
+    static void clearWatchSettingsForNewGeneration(Context context) {
+        new NotificationRelaySettings(context).clearWatchNotificationSettings();
+        WatchSettingsStore.clearAll(context);
     }
 
     private static boolean sameGeneration(

@@ -736,6 +736,11 @@ final class ActivationArchiveCodec {
                 label);
     }
 
+    private static final Set<String> NSSTRING_CLASSES =
+            Set.of("NSString", "NSMutableString");
+    private static final Set<String> NSDATA_CLASSES =
+            Set.of("NSData", "NSMutableData");
+
     private static String requireStringObject(
             List<Object> objects,
             Object reference,
@@ -745,11 +750,18 @@ final class ActivationArchiveCodec {
                         objects,
                         reference,
                         label);
-        if (!(value instanceof String stringValue)) {
-            throw new IllegalArgumentException(
-                    label + " is not a string");
+        if (value instanceof String stringValue) {
+            return stringValue;
         }
-        return stringValue;
+        // Older Foundation archives (e.g. watchOS 5.x) can archive mutable strings as an
+        // NSKeyedArchiver dictionary with {"$class": NSMutableString/NSString, "NS.string": ...}.
+        Object wrapped = unwrapFoundationWrapper(
+                objects, value, label, NSSTRING_CLASSES, "NSString", "NS.string");
+        if (wrapped instanceof String stringValue) {
+            return stringValue;
+        }
+        throw new IllegalArgumentException(
+                label + " is not a string");
     }
 
     private static byte[] requireDataObject(
@@ -761,11 +773,50 @@ final class ActivationArchiveCodec {
                         objects,
                         reference,
                         label);
-        if (!(value instanceof byte[] data)) {
-            throw new IllegalArgumentException(
-                    label + " is not data");
+        if (value instanceof byte[] data) {
+            return data.clone();
         }
-        return data.clone();
+        // Older CFNetwork/Foundation archives (verified on watchOS 5.3 / 16U569) archive
+        // an NSMutableData HTTP body as {"$class": NSMutableData/NSData, "NS.data": <bytes>}.
+        Object wrapped = unwrapFoundationWrapper(
+                objects, value, label, NSDATA_CLASSES, "NSData", "NS.data");
+        if (wrapped instanceof byte[] data) {
+            return data.clone();
+        }
+        throw new IllegalArgumentException(
+                label + " is not data");
+    }
+
+    private static Object unwrapFoundationWrapper(
+            List<Object> objects,
+            Object value,
+            String label,
+            Set<String> allowedClasses,
+            String expectedClassLabel,
+            String fieldKey) {
+        if (!(value instanceof Map<?, ?>)) {
+            return null;
+        }
+        Map<String, Object> dictionary =
+                requireDictionary(
+                        value,
+                        label);
+        requireClass(
+                objects,
+                dictionary.get(
+                        "$class"),
+                allowedClasses,
+                expectedClassLabel);
+        if (dictionary.size() != 2
+                || !dictionary.containsKey(fieldKey)) {
+            throw new IllegalArgumentException(
+                    label + " " + expectedClassLabel + " wrapper is invalid");
+        }
+        Object raw = dictionary.get(fieldKey);
+        if (raw instanceof AppleBinaryPropertyList.Uid) {
+            return resolveObject(objects, raw, label);
+        }
+        return raw;
     }
 
     private static double requireNumberObject(

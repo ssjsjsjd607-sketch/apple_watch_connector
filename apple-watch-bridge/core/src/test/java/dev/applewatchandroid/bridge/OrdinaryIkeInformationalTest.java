@@ -45,6 +45,45 @@ public final class OrdinaryIkeInformationalTest {
     }
 
     @Test
+    public void emitsAuthenticatedProxyNotify0xC60DWithIpv6PortAndCriteriaTlv() {
+        SecureRandom random = new SecureRandom();
+        IkeV2SessionCrypto.IkeSaKeys keys = testKeys();
+        byte[] endpoint = new byte[]{
+                (byte) 0xfd, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02
+        };
+        try {
+            for (NrLinkBluetoothPrelude.LocalRole sender : NrLinkBluetoothPrelude.LocalRole.values()) {
+                boolean initiator = sender == NrLinkBluetoothPrelude.LocalRole.INITIATOR;
+                OrdinaryIkeInformational.ProxyNotifyRequest req = OrdinaryIkeInformational.createProxyNotifyRequest(
+                        random, sender, keys, 3, endpoint, ShoesProxyCodec.PROXY_PORT);
+                try {
+                    var decrypted = IkeV2SessionCrypto.decryptProtectedPacketWithDirectionFlags(
+                            req.packet, keys.initiatorSpi, keys.responderSpi,
+                            initiator ? keys.skEi : keys.skEr,
+                            initiator ? IkeV2Codec.IKE_FLAG_INITIATOR : 0,
+                            IkeV2SessionCrypto.EXCHANGE_INFORMATIONAL, 3);
+                    assertEquals(IkeV2Codec.PAYLOAD_NOTIFY, decrypted.firstInnerPayload);
+                    // Notify header (8B) + IPv6 (16B) + port (2B) + NRTLV(51, 8, 1L) (11B) = 37 bytes
+                    assertEquals(37, decrypted.plaintext.length);
+                    assertEquals(0xc60d, ((decrypted.plaintext[6] & 0xff) << 8) | (decrypted.plaintext[7] & 0xff));
+                    org.junit.Assert.assertArrayEquals(endpoint, Arrays.copyOfRange(decrypted.plaintext, 8, 24));
+                    assertEquals(ShoesProxyCodec.PROXY_PORT,
+                            ((decrypted.plaintext[24] & 0xff) << 8) | (decrypted.plaintext[25] & 0xff));
+                    assertEquals(51, decrypted.plaintext[26] & 0xff);
+                    assertEquals(8, ((decrypted.plaintext[27] & 0xff) << 8) | (decrypted.plaintext[28] & 0xff));
+                    assertEquals(1, decrypted.plaintext[36] & 0xff);
+                    wipe(decrypted.plaintext);
+                } finally {
+                    req.destroy();
+                }
+            }
+        } finally {
+            keys.destroy();
+        }
+    }
+
+    @Test
     public void emitsAuthenticatedAnnouncementsForBothIkeRolesAndRejectsTampering() {
         SecureRandom random = new SecureRandom();
         IkeV2SessionCrypto.IkeSaKeys keys = testKeys();
@@ -308,6 +347,90 @@ public final class OrdinaryIkeInformationalTest {
             return packets.get(0).clone();
         } finally {
             wipe(plaintext);
+        }
+    }
+
+    @Test
+    public void acceptsWatchOs27MetadataInformationalFlagsAndRejectsShortFlags() {
+        SecureRandom random = new SecureRandom();
+        IkeV2SessionCrypto.IkeSaKeys keys = testKeys();
+        AppleNetworkRelayInnerAddresses addresses = AppleNetworkRelayInnerAddresses.generate(random);
+        byte[] uuid = sequence(0x21, 16);
+        byte[] prelude = NrLinkBluetoothPrelude.encodeFreshModern(uuid, false, false);
+        OrdinaryIkeAuth.ResponderProfile profile = new OrdinaryIkeAuth.ResponderProfile(
+                addresses, prelude, "Apple Watch", "24R365",
+                "12345678-1234-1234-1234-123456789012", 2, true, true);
+        OrdinaryIkeInformational.Request base = null;
+        OrdinaryIkeInformational.Response accepted = null;
+        byte[] watchOs27Plaintext = null;
+        byte[] shortFlagsPlaintext = null;
+        try {
+            base = OrdinaryIkeInformational.createRequest(random, profile, keys, 3);
+            watchOs27Plaintext = base.plaintext.clone();
+            int offset = 0;
+            int flagsOffset = -1;
+            int flagsLength = -1;
+            while (offset + 8 <= watchOs27Plaintext.length) {
+                int len = ((watchOs27Plaintext[offset + 2] & 0xff) << 8)
+                        | (watchOs27Plaintext[offset + 3] & 0xff);
+                int notifyType = ((watchOs27Plaintext[offset + 6] & 0xff) << 8)
+                        | (watchOs27Plaintext[offset + 7] & 0xff);
+                if (notifyType == OrdinaryIkeAuth.NOTIFY_LOCAL_FLAGS) {
+                    flagsOffset = offset;
+                    flagsLength = len;
+                    break;
+                }
+                offset += len;
+            }
+            assertTrue(flagsOffset >= 0);
+            assertEquals(16, flagsLength);
+            // Live Watch8,2 / watchOS 27.2.0: ver=24, flags=[2, 0, 0, 0, 0, 0, 0, 0].
+            watchOs27Plaintext[flagsOffset + 8] = 2;
+            byte[] watchOs27Packet = IkeV2SessionCrypto.encryptProtectedPayload(
+                    random, keys.initiatorSpi, keys.responderSpi, keys.skEi, false,
+                    IkeV2SessionCrypto.EXCHANGE_INFORMATIONAL, 3,
+                    watchOs27Plaintext, IkeV2Codec.PAYLOAD_NOTIFY,
+                    OrdinaryIkeInformational.MAXIMUM_PACKET_SIZE).get(0);
+            try {
+                accepted = OrdinaryIkeInformational.authenticateRequestAndCreateResponse(
+                        random, prelude, keys, watchOs27Packet, 3);
+                assertEquals(2, accepted.peerMetadata.deviceType);
+                assertTrue(accepted.peerMetadata.keysAfterFirstUnlock);
+                assertTrue(accepted.peerMetadata.alwaysOnWifi);
+            } finally {
+                wipe(watchOs27Packet);
+            }
+
+            // Truncating NOTIFY_LOCAL_FLAGS to 7 bytes must be rejected.
+            shortFlagsPlaintext = new byte[watchOs27Plaintext.length - 1];
+            System.arraycopy(watchOs27Plaintext, 0, shortFlagsPlaintext, 0, flagsOffset + 15);
+            putBe16(shortFlagsPlaintext, flagsOffset + 2, 15);
+            System.arraycopy(watchOs27Plaintext, flagsOffset + 16,
+                    shortFlagsPlaintext, flagsOffset + 15,
+                    watchOs27Plaintext.length - (flagsOffset + 16));
+            byte[] shortFlagsPacket = IkeV2SessionCrypto.encryptProtectedPayload(
+                    random, keys.initiatorSpi, keys.responderSpi, keys.skEi, false,
+                    IkeV2SessionCrypto.EXCHANGE_INFORMATIONAL, 3,
+                    shortFlagsPlaintext, IkeV2Codec.PAYLOAD_NOTIFY,
+                    OrdinaryIkeInformational.MAXIMUM_PACKET_SIZE).get(0);
+            try {
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> OrdinaryIkeInformational.authenticateRequestAndCreateResponse(
+                                random, prelude, keys, shortFlagsPacket, 3));
+            } finally {
+                wipe(shortFlagsPacket);
+            }
+        } finally {
+            if (accepted != null) accepted.destroy();
+            if (base != null) base.destroy();
+            wipe(watchOs27Plaintext);
+            wipe(shortFlagsPlaintext);
+            profile.destroy();
+            addresses.destroy();
+            wipe(prelude);
+            wipe(uuid);
+            keys.destroy();
         }
     }
 

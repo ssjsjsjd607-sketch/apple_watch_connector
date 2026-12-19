@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import '../l10n/strings.dart';
+import 'native_complication_visuals.dart';
 import 'native_intent_identity.dart';
 import 'native_intent_parameters.dart';
 
@@ -9,11 +10,29 @@ import 'native_intent_parameters.dart';
 final class NativeComplicationPresentation {
   static Future<void>? _loading;
   static Map<String, Map<String, String>> _labels = const {};
+  static final NativeComplicationPresentation _empty =
+      NativeComplicationPresentation(const {});
+  static final Expando<NativeComplicationPresentation> _cache =
+      Expando<NativeComplicationPresentation>('NativeComplicationPresentation');
   final Map<String, List<({Map row, String descriptor})>> _widgets = {};
   final Map<String, List<({Map row, String descriptor})>> _bundles = {};
   final Map<String, NativeIntentIdentity?> _intents = {};
   final Map<String, Set<String>> _semanticNames = {};
   final _parameters = NativeIntentParameterIndex();
+
+  /// Returns a cached presentation index for [catalog]. Reusing the same
+  /// unmodifiable map instance from [NativeFaceCollection.cachedComplicationCatalog]
+  /// gives O(1) GC-safe sharing across previews, editors, and pickers.
+  static NativeComplicationPresentation forCatalog(
+    Map<String, dynamic>? catalog,
+  ) {
+    if (catalog == null || catalog.isEmpty) return _empty;
+    final cached = _cache[catalog];
+    if (cached != null) return cached;
+    final created = NativeComplicationPresentation(catalog);
+    _cache[catalog] = created;
+    return created;
+  }
 
   NativeComplicationPresentation(Map<String, dynamic> catalog) {
     for (final group in catalog.entries) {
@@ -37,7 +56,11 @@ final class NativeComplicationPresentation {
     }
   }
 
-  static Future<void> load() => _loading ??= _load();
+  static Future<void> load() =>
+      _loading ??= _load().catchError((Object e, StackTrace st) {
+        _loading = null;
+        Error.throwWithStackTrace(e, st);
+      });
   static Future<void> _load() async {
     final raw = await rootBundle.loadString(
       'assets/native_faces/complication_labels.json',
@@ -143,6 +166,9 @@ final class NativeComplicationPresentation {
     if (legacy == null) {
       final hint = _hint(_bundleIdentity(value));
       if (hint != null) return hint;
+      // Match exact verified built-in wire identities (never loose app/bundle substitution).
+      final exactWire = _exactBuiltinTitle(value);
+      if (exactWire != null) return exactWire;
     }
     if (legacy is Map) {
       final embeddedName = _name(legacy['displayName']);
@@ -163,6 +189,14 @@ final class NativeComplicationPresentation {
     return _name(value['bundle identifier']) ??
         _name(value['app']) ??
         Strings.current.nativeFaceUnknownComplication;
+  }
+
+  String? _exactBuiltinTitle(Map value) {
+    if (!NativeComplicationVisuals.isLoaded) return null;
+    final builtin = NativeComplicationVisuals.builtinForCanonicalWire(
+      _canonical(value),
+    );
+    return builtin?.title(Strings.current.localeName);
   }
 
   static String? _name(Object? value) =>
@@ -252,16 +286,6 @@ final class NativeComplicationPresentation {
     return jsonEncode([for (final key in keys) descriptor[key]]);
   }
 
-  static String _canonical(Object? value) {
-    Object? ordered(Object? item) {
-      if (item is Map) {
-        final keys = item.keys.whereType<String>().toList()..sort();
-        return {for (final key in keys) key: ordered(item[key])};
-      }
-      if (item is List) return item.map(ordered).toList();
-      return item;
-    }
-
-    return jsonEncode(ordered(value));
-  }
+  static String _canonical(Object? value) =>
+      NativeComplicationVisuals.canonicalJson(value);
 }

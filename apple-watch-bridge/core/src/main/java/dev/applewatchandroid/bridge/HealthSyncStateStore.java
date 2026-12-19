@@ -18,7 +18,8 @@ final class HealthSyncStateStore {
     record State(UUID pair, UUID local, UUID peer, UUID registry, int version, UUID persistent, UUID health, String source,
                  long revision, Phase phase, UUID session, UUID message, UUID epoch, long sequence, long deadline) {
         State {
-            if(pair==null || local==null || peer==null || registry==null || version!=17 || persistent==null || health==null
+            if(pair==null || local==null || peer==null || registry==null || !isSupportedProtocolVersion(version)
+                    || persistent==null || health==null
                     || !sourceFor(persistent).equals(source) || revision<0 || phase==null) throw new IllegalArgumentException();
             boolean none=phase==Phase.NONE;
             if(none ? session!=null || message!=null || epoch!=null || sequence!=0 || deadline!=0
@@ -37,18 +38,84 @@ final class HealthSyncStateStore {
     static String sourceFor(UUID persistent) {
         return "com.apple.health."+persistent.toString().toUpperCase(Locale.ROOT);
     }
-    /** Exact current target only. Unknown firmware never inherits this version or identity contract. */
+    private static final java.util.Set<String> PRODUCTS_WATCHOS_26 = java.util.Set.of(
+            "Watch6,1", "Watch6,2", "Watch6,3", "Watch6,4",
+            "Watch6,6", "Watch6,7", "Watch6,8", "Watch6,9",
+            "Watch6,10", "Watch6,11", "Watch6,12", "Watch6,13",
+            "Watch6,14", "Watch6,15", "Watch6,16", "Watch6,17", "Watch6,18",
+            "Watch7,1", "Watch7,2", "Watch7,3", "Watch7,4", "Watch7,5",
+            "Watch7,8", "Watch7,9", "Watch7,10", "Watch7,11",
+            "Watch7,12",
+            "Watch7,13", "Watch7,14", "Watch7,15", "Watch7,16",
+            "Watch7,17", "Watch7,18", "Watch7,19", "Watch7,20"
+    );
+
+    private static final java.util.Set<String> PRODUCTS_WATCHOS_10 = java.util.Set.of(
+            "Watch4,1", "Watch4,2", "Watch4,3", "Watch4,4",
+            "Watch5,1", "Watch5,2", "Watch5,3", "Watch5,4",
+            "Watch5,9", "Watch5,10", "Watch5,11", "Watch5,12",
+            "Watch6,1", "Watch6,2", "Watch6,3", "Watch6,4",
+            "Watch6,6", "Watch6,7", "Watch6,8", "Watch6,9",
+            "Watch6,10", "Watch6,11", "Watch6,12", "Watch6,13",
+            "Watch6,14", "Watch6,15", "Watch6,16", "Watch6,17", "Watch6,18",
+            "Watch7,1", "Watch7,2", "Watch7,3", "Watch7,4", "Watch7,5"
+    );
+
+    private static final java.util.Set<String> PRODUCTS_WATCHOS_11 = java.util.Set.of(
+            "Watch6,1", "Watch6,2", "Watch6,3", "Watch6,4",
+            "Watch6,6", "Watch6,7", "Watch6,8", "Watch6,9",
+            "Watch6,10", "Watch6,11", "Watch6,12", "Watch6,13",
+            "Watch6,14", "Watch6,15", "Watch6,16", "Watch6,17", "Watch6,18",
+            "Watch7,1", "Watch7,2", "Watch7,3", "Watch7,4", "Watch7,5",
+            "Watch7,8", "Watch7,9", "Watch7,10", "Watch7,11"
+    );
+
+    private static final java.util.Set<String> PRODUCTS_WATCHOS_5_3 = java.util.Set.of(
+            "Watch2,3", "Watch2,4", "Watch2,6", "Watch2,7",
+            "Watch3,1", "Watch3,2", "Watch3,3", "Watch3,4",
+            "Watch4,1", "Watch4,2", "Watch4,3", "Watch4,4"
+    );
+
+    static boolean isSupportedProtocolVersion(int version) {
+        return version == 10 || version == 15 || version == 16 || version == 17;
+    }
+
+    /** Exact Apple HKSyncProtocolVersion verified from HealthKit.HKSyncProtocolVersionToString. */
+    static int protocolVersionForBuild(String build) {
+        NativeHealthTypeCatalog.WatchOsGeneration gen = NativeHealthTypeCatalog.generationForBuild(build);
+        return gen != null ? gen.protocolVersion : -1;
+    }
+
+    static boolean isSupportedProfile(String product, String build) {
+        if (product == null) {
+            return false;
+        }
+        NativeHealthTypeCatalog.WatchOsGeneration gen = NativeHealthTypeCatalog.generationForBuild(build);
+        if (gen == null) {
+            return false;
+        }
+        return switch (gen) {
+            case WATCHOS_5_3 -> PRODUCTS_WATCHOS_5_3.contains(product);
+            case WATCHOS_10_EARLY, WATCHOS_10_LATE -> PRODUCTS_WATCHOS_10.contains(product);
+            case WATCHOS_11 -> PRODUCTS_WATCHOS_11.contains(product);
+            case WATCHOS_26 -> PRODUCTS_WATCHOS_26.contains(product);
+        };
+    }
+    /** Exact verified target profiles only. Unknown firmware never inherits this contract. */
     State initialize(UUID pair, UUID local, UUID peer, UUID nativePairing, String product, String build, Supplier<UUID> healthUuid) throws IOException {
         synchronized(LOCK) {
+            int version = protocolVersionForBuild(build);
             if(pair==null || local==null || peer==null || local.equals(peer) || nativePairing==null || healthUuid==null
-                    || !"Watch7,5".equals(product) || !"23S303".equals(build)) throw new IllegalArgumentException("Unsupported Health profile");
+                    || !isSupportedProtocolVersion(version) || !isSupportedProfile(product, build))
+                throw new IllegalArgumentException("Unsupported Health profile");
             State existing=read(pair,local,peer);
             if(existing!=null) {
-                if(!existing.registry.equals(nativePairing))throw new IOException("Native Health registry binding changed");
+                if(!existing.registry.equals(nativePairing) || existing.version()!=version)
+                    throw new IOException("Native Health profile binding changed");
                 return existing;
             }
             // Native first-store persistent fallback is hd_pairingID; database UUID has its own lifetime.
-            State created=new State(pair,local,peer,nativePairing,17,nativePairing,healthUuid.get(),sourceFor(nativePairing),0,Phase.NONE,
+            State created=new State(pair,local,peer,nativePairing,version,nativePairing,healthUuid.get(),sourceFor(nativePairing),0,Phase.NONE,
                     null,null,null,0,0);
             save(created); return created;
         }
@@ -58,6 +125,18 @@ final class HealthSyncStateStore {
             State old=require(pair,local,peer);
             if(old.phase==Phase.REMOTE_FINISHED || old.epoch!=null && old.epoch.equals(epoch)) {
                 throw new IllegalStateException("Health Restore already prepared in this epoch or remotely finished");
+            }
+            State next=new State(pair,local,peer,old.registry,old.version,old.persistent,old.health,old.source,
+                    Math.addExact(old.revision,1),Phase.PREPARED,session,message,epoch,1,deadline);
+            save(next); return next;
+        }
+    }
+    /** Explicit manual retry after a terminal non-finished outcome (EXPIRED/UNKNOWN/REMOTE_ABORT) in the same epoch. */
+    State prepareRetry(UUID pair, UUID local, UUID peer, UUID epoch, long deadline, UUID session, UUID message) throws IOException {
+        synchronized(LOCK) {
+            State old=require(pair,local,peer);
+            if(old.phase==Phase.REMOTE_FINISHED || old.pending()) {
+                throw new IllegalStateException("Health Restore is already pending or remotely finished");
             }
             State next=new State(pair,local,peer,old.registry,old.version,old.persistent,old.health,old.source,
                     Math.addExact(old.revision,1),Phase.PREPARED,session,message,epoch,1,deadline);
@@ -156,8 +235,8 @@ final class HealthSyncStateStore {
                 for(byte[] part:new byte[][]{body,digest}) { var buffer=ByteBuffer.wrap(part);while(buffer.hasRemaining())file.write(buffer); }
                 file.force(true);
             }
-            Files.move(temporary,directory.resolve(state.pair+".state"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-            temporary=null; try(var parent=FileChannel.open(directory,StandardOpenOption.READ)) { parent.force(true); }
+            DurableFileIo.atomicMove(temporary,directory.resolve(state.pair+".state"),true);
+            temporary=null; DurableFileIo.syncDirectory(directory);
         } finally { if(temporary!=null)Files.deleteIfExists(temporary);wipe(body);wipe(digest); }
     }
     private static byte[] sha(byte[] bytes) throws IOException {

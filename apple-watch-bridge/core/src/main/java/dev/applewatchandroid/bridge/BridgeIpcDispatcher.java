@@ -31,6 +31,20 @@ public final class BridgeIpcDispatcher {
         void onDismiss(String publisherBulletinId, String recordId, String sectionId);
         void onReply(String publisherBulletinId, String recordId, String sectionId, String identifier, String replyText);
         void onLightsObserved(String publisherBulletinId, String sectionId, String replyToken, Boolean played);
+        default void onSupplementaryAction(String publisherBulletinId, String recordId, String sectionId, String identifier) { }
+        default void onAcknowledge(String publisherBulletinId, String recordId, String sectionId) { }
+        default void onSnooze(String publisherBulletinId, String recordId, String sectionId) { }
+        default void onRemoveBulletin(String publisherBulletinId, String recordId, String sectionId) { }
+    }
+
+    public interface OnNotificationSettingsListener {
+        default void onSetSectionInfoResponse() { }
+        default void onSectionInfoUpdated(BulletinDistributorCodec.SectionInfo sectionInfo) { }
+        default void onSectionRemoved(String sectionId) { }
+        default void onAlertLevelChanged(String sectionId, int level, boolean mirror) { }
+        default void onGroupingChanged(String sectionId, int grouping) { }
+        default void onSoundChanged(String sectionId, int sound) { }
+        default void onCriticalAlertChanged(String sectionId, int criticalAlertSetting) { }
     }
 
     /** Synchronous listeners must copy payloads retained beyond this call. */
@@ -132,7 +146,7 @@ public final class BridgeIpcDispatcher {
         applicationListeners.remove(listener);
     }
     public void dispatchApplicationMessage(BridgeApplicationEventCodec.Event event) {
-        if (IdsApplicationRoute.PREFERENCE_SYNC_SERVICE.equals(event.topic)
+        if (PairedSyncCodec.isService(event.topic)
                 && event.protobufType == 0 && !event.response && isConnected) {
             byte[] payload = event.payload();
             try {
@@ -158,16 +172,44 @@ public final class BridgeIpcDispatcher {
             byte[] payload = event.payload();
             try {
                 BulletinActionDecoder.Action action = BulletinActionDecoder.decode(event.protobufType, event.response, payload);
-                if (action != null && action.kind() == BulletinActionDecoder.Kind.DISMISS) {
-                    dispatchNotificationDismiss(action.publisherId(), action.recordId(), action.sectionId());
-                } else if (action != null && action.kind() == BulletinActionDecoder.Kind.REPLY) {
-                    dispatchNotificationReply(action.publisherId(), action.recordId(), action.sectionId(), action.identifier(), action.replyText());
-                }
-                if (action != null && action.kind() == BulletinActionDecoder.Kind.LIGHTS_OBSERVED && action.played() != null) {
-                    dispatchLightsObserved(action.publisherId(), action.sectionId(), action.replyToken(), action.played());
+                if (action != null) {
+                    switch (action.kind()) {
+                        case DISMISS -> dispatchNotificationDismiss(action.publisherId(), action.recordId(), action.sectionId());
+                        case REPLY -> dispatchNotificationReply(action.publisherId(), action.recordId(), action.sectionId(), action.identifier(), action.replyText());
+                        case ACTION -> dispatchNotificationSupplementaryAction(action.publisherId(), action.recordId(), action.sectionId(), action.identifier());
+                        case ACKNOWLEDGE -> dispatchNotificationAcknowledge(action.publisherId(), action.recordId(), action.sectionId());
+                        case SNOOZE -> dispatchNotificationSnooze(action.publisherId(), action.recordId(), action.sectionId());
+                        case REMOVE_BULLETIN -> dispatchNotificationRemoveBulletin(action.publisherId(), action.recordId(), action.sectionId());
+                        case LIGHTS_OBSERVED -> {
+                            if (action.played() != null) {
+                                dispatchLightsObserved(action.publisherId(), action.sectionId(), action.replyToken(), action.played());
+                            }
+                        }
+                    }
                 }
             } catch (IllegalArgumentException invalid) {
                 // Never execute an Android effect from malformed or unrecognized native data.
+            } finally { java.util.Arrays.fill(payload, (byte) 0); }
+        }
+        if (IdsApplicationRoute.BULLETIN_SETTINGS_SERVICE.equals(event.topic)) {
+            byte[] payload = event.payload();
+            try {
+                BulletinSettingsDecoder.SettingEvent setting = BulletinSettingsDecoder.decode(
+                        event.protobufType, event.response, payload);
+                if (setting != null) {
+                    switch (setting.kind()) {
+                        case SET_SECTION_INFO_RESPONSE -> dispatchSectionInfoResponse();
+                        case SET_SECTION_INFO -> dispatchSectionInfoUpdated(setting.sectionInfo());
+                        case REMOVE_SECTION -> dispatchSectionRemoved(setting.sectionId());
+                        case SET_ALERT_LEVEL -> dispatchAlertLevelChanged(
+                                setting.sectionId(), setting.value(), Boolean.TRUE.equals(setting.mirror()));
+                        case SET_GROUPING -> dispatchGroupingChanged(setting.sectionId(), setting.value());
+                        case SET_SOUND -> dispatchSoundChanged(setting.sectionId(), setting.value());
+                        case SET_CRITICAL_ALERT -> dispatchCriticalAlertChanged(setting.sectionId(), setting.value());
+                    }
+                }
+            } catch (IllegalArgumentException invalid) {
+                // Never apply Android settings changes from malformed or unrecognized native data.
             } finally { java.util.Arrays.fill(payload, (byte) 0); }
         }
         for (OnApplicationMessageListener listener : applicationListeners) {
@@ -191,6 +233,7 @@ public final class BridgeIpcDispatcher {
     }
 
     private final List<OnNotificationActionListener> notificationListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<OnNotificationSettingsListener> notificationSettingsListeners = new CopyOnWriteArrayList<>();
     private final List<OnFindMyPhoneListener> findMyPhoneListeners = new CopyOnWriteArrayList<>();
     private final List<OnCallActionListener> callActionListeners = new CopyOnWriteArrayList<>();
     private final List<OnDeviceStateListener> stateListeners = new CopyOnWriteArrayList<>();
@@ -200,6 +243,43 @@ public final class BridgeIpcDispatcher {
     record DeviceObservation(NanoSystemSettingsDiagnostics.About about, BatteryObservation battery) { }
     private volatile DeviceObservation deviceObservation = new DeviceObservation(null,
             new BatteryObservation(null, null, 0));
+    private volatile WatchHardwareProperties.Properties watchDeviceProperties;
+    private volatile SysdiagnoseArchiveInventory.Snapshot sysdiagnoseInventory;
+    interface OnWatchDevicePropertiesListener { void onWatchDevicePropertiesChanged(); }
+    interface OnSysdiagnoseInventoryListener { void onSysdiagnoseInventoryChanged(); }
+    private final CopyOnWriteArrayList<OnWatchDevicePropertiesListener> watchDevicePropertiesListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<OnSysdiagnoseInventoryListener> sysdiagnoseInventoryListeners = new CopyOnWriteArrayList<>();
+    WatchHardwareProperties.Properties watchDeviceProperties() { return isConnected ? watchDeviceProperties : null; }
+    SysdiagnoseArchiveInventory.Snapshot sysdiagnoseInventory() { return isConnected ? sysdiagnoseInventory : null; }
+    void addWatchDevicePropertiesListener(OnWatchDevicePropertiesListener listener) {
+        if (listener != null) watchDevicePropertiesListeners.addIfAbsent(listener);
+    }
+    void removeWatchDevicePropertiesListener(OnWatchDevicePropertiesListener listener) {
+        watchDevicePropertiesListeners.remove(listener);
+    }
+    void addSysdiagnoseInventoryListener(OnSysdiagnoseInventoryListener listener) {
+        if (listener != null) sysdiagnoseInventoryListeners.addIfAbsent(listener);
+    }
+    void removeSysdiagnoseInventoryListener(OnSysdiagnoseInventoryListener listener) {
+        sysdiagnoseInventoryListeners.remove(listener);
+    }
+    void observeWatchDeviceProperties(WatchHardwareProperties.Properties next) {
+        if (!isConnected || next == null || next.isEmpty()) return;
+        WatchHardwareProperties.Properties previous = watchDeviceProperties;
+        WatchHardwareProperties.Properties merged = previous == null ? next : previous.merge(next);
+        if (Objects.equals(previous, merged)) return;
+        watchDeviceProperties = merged;
+        for (var listener : watchDevicePropertiesListeners) {
+            try { listener.onWatchDevicePropertiesChanged(); } catch (RuntimeException ignored) { }
+        }
+    }
+    void observeSysdiagnoseInventory(SysdiagnoseArchiveInventory.Snapshot snapshot) {
+        if (!isConnected || snapshot == null) return;
+        sysdiagnoseInventory = snapshot;
+        for (var listener : sysdiagnoseInventoryListeners) {
+            try { listener.onSysdiagnoseInventoryChanged(); } catch (RuntimeException ignored) { }
+        }
+    }
     private volatile String currentFaceId;
     private volatile ClockFaceObservationCodec.Observation clockFaces;
     interface OnClockFacesListener { void onClockFacesChanged(); }
@@ -241,6 +321,93 @@ public final class BridgeIpcDispatcher {
             try { listener.onPhoneFindStateChanged(); } catch (RuntimeException ignored) { }
         }
     }
+    record HealthSummaryObservation(UUID pair, UUID epoch, long observedAt,
+                                    HealthObservationSummary.Snapshot snapshot,
+                                    HealthDashboardProjector.Snapshot dashboard,
+                                    String dashboardJson) {
+        @Override public String toString() { return "Health summary observation (values withheld)"; }
+    }
+    record LiveHeartRateObservation(UUID pair, UUID epoch, double bpm, long sampleTimestampMs,
+                                    long receivedAtMs, boolean speculative) {
+        @Override public String toString() { return "Live heart rate observation (values withheld)"; }
+    }
+    interface OnHealthSummaryListener { void onHealthSummaryChanged(); }
+    private final CopyOnWriteArrayList<OnHealthSummaryListener> healthSummaryListeners = new CopyOnWriteArrayList<>();
+    private volatile HealthSummaryObservation healthSummary;
+    private volatile LiveHeartRateObservation liveHeartRate;
+    private volatile boolean liveHeartRateMonitorActive = false;
+    private volatile String watchWorkoutTriggerStatus = "IDLE";
+    private volatile long healthSyncCompletedAtMs = 0L;
+
+    HealthSummaryObservation healthSummary(UUID pair, UUID epoch) {
+        var value = healthSummary;
+        return isConnected && value != null && value.pair().equals(pair) && value.epoch().equals(epoch) ? value : null;
+    }
+    LiveHeartRateObservation liveHeartRate(UUID pair, UUID epoch) {
+        var value = liveHeartRate;
+        return isConnected && value != null && value.pair().equals(pair) && value.epoch().equals(epoch) ? value : null;
+    }
+    boolean isLiveHeartRateMonitorActive() { return isConnected && liveHeartRateMonitorActive; }
+    String watchWorkoutTriggerStatus() { return isConnected ? watchWorkoutTriggerStatus : "IDLE"; }
+    long healthSyncCompletedAtMs() { return healthSyncCompletedAtMs; }
+
+    void addHealthSummaryListener(OnHealthSummaryListener listener) { healthSummaryListeners.addIfAbsent(listener); }
+    void removeHealthSummaryListener(OnHealthSummaryListener listener) { healthSummaryListeners.remove(listener); }
+    private void notifyHealthListeners() {
+        for (OnHealthSummaryListener listener : healthSummaryListeners) {
+            try { listener.onHealthSummaryChanged(); } catch (RuntimeException ignored) { }
+        }
+    }
+    void observeHealthSummary(UUID pair, UUID epoch, HealthObservationSummary.Snapshot snapshot) {
+        if (!isConnected || pair == null || epoch == null || snapshot == null) return;
+        healthSummary = new HealthSummaryObservation(pair, epoch, System.currentTimeMillis(), snapshot, null, null);
+        healthSyncCompletedAtMs = System.currentTimeMillis();
+        notifyHealthListeners();
+    }
+    void observeHealthDashboard(UUID pair, UUID epoch, HealthDashboardProjector.Snapshot dashboard) {
+        if (!isConnected || pair == null || epoch == null || dashboard == null) return;
+        String json = HealthDashboardJsonCodec.encode(dashboard);
+        long now = System.currentTimeMillis();
+        healthSummary = new HealthSummaryObservation(
+                pair, epoch, now, dashboard.observationSummary(), dashboard, json);
+        healthSyncCompletedAtMs = now;
+        notifyHealthListeners();
+    }
+    void observeLiveHeartRate(UUID pair, UUID epoch, double bpm, long sampleTimestampMs, boolean speculative) {
+        if (!isConnected || pair == null || epoch == null || !Double.isFinite(bpm) || bpm < 20.0 || bpm > 250.0) return;
+        long now = System.currentTimeMillis();
+        var prev = liveHeartRate;
+        if (prev != null && prev.pair().equals(pair) && prev.epoch().equals(epoch)
+                && sampleTimestampMs < prev.sampleTimestampMs()) {
+            return;
+        }
+        liveHeartRate = new LiveHeartRateObservation(pair, epoch, bpm, sampleTimestampMs, now, speculative);
+        notifyHealthListeners();
+    }
+    void setLiveHeartRateMonitorActive(boolean active) {
+        if (liveHeartRateMonitorActive == active) return;
+        liveHeartRateMonitorActive = active;
+        notifyHealthListeners();
+    }
+    void setWatchWorkoutTriggerStatus(String status) {
+        String safe = status == null ? "IDLE" : status;
+        if (safe.equals(watchWorkoutTriggerStatus)) return;
+        watchWorkoutTriggerStatus = safe;
+        notifyHealthListeners();
+    }
+    void markHealthSyncCompleted() {
+        healthSyncCompletedAtMs = System.currentTimeMillis();
+        notifyHealthListeners();
+    }
+    void clearHealthSummary() {
+        boolean changed = healthSummary != null || liveHeartRate != null || liveHeartRateMonitorActive
+                || !"IDLE".equals(watchWorkoutTriggerStatus);
+        healthSummary = null;
+        liveHeartRate = null;
+        liveHeartRateMonitorActive = false;
+        watchWorkoutTriggerStatus = "IDLE";
+        if (changed) notifyHealthListeners();
+    }
 
     private BridgeIpcDispatcher() {
     }
@@ -253,6 +420,14 @@ public final class BridgeIpcDispatcher {
 
     public void removeNotificationListener(OnNotificationActionListener listener) {
         notificationListeners.remove(listener);
+    }
+
+    public void addNotificationSettingsListener(OnNotificationSettingsListener listener) {
+        if (listener != null) notificationSettingsListeners.addIfAbsent(listener);
+    }
+
+    public void removeNotificationSettingsListener(OnNotificationSettingsListener listener) {
+        notificationSettingsListeners.remove(listener);
     }
 
     public void addFindMyPhoneListener(OnFindMyPhoneListener listener) {
@@ -303,11 +478,85 @@ public final class BridgeIpcDispatcher {
         }
     }
 
+    public void dispatchNotificationSupplementaryAction(String publisherBulletinId, String recordId, String sectionId, String identifier) {
+        for (OnNotificationActionListener l : notificationListeners) {
+            try {
+                l.onSupplementaryAction(publisherBulletinId, recordId, sectionId, identifier);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public void dispatchNotificationAcknowledge(String publisherBulletinId, String recordId, String sectionId) {
+        for (OnNotificationActionListener l : notificationListeners) {
+            try {
+                l.onAcknowledge(publisherBulletinId, recordId, sectionId);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public void dispatchNotificationSnooze(String publisherBulletinId, String recordId, String sectionId) {
+        for (OnNotificationActionListener l : notificationListeners) {
+            try {
+                l.onSnooze(publisherBulletinId, recordId, sectionId);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public void dispatchNotificationRemoveBulletin(String publisherBulletinId, String recordId, String sectionId) {
+        for (OnNotificationActionListener l : notificationListeners) {
+            try {
+                l.onRemoveBulletin(publisherBulletinId, recordId, sectionId);
+            } catch (Exception ignored) {}
+        }
+    }
+
     public void dispatchLightsObserved(String publisherBulletinId, String sectionId, String replyToken, Boolean played) {
         for (OnNotificationActionListener l : notificationListeners) {
             try {
                 l.onLightsObserved(publisherBulletinId, sectionId, replyToken, played);
             } catch (Exception ignored) {}
+        }
+    }
+
+    private void dispatchSectionInfoResponse() {
+        for (OnNotificationSettingsListener l : notificationSettingsListeners) {
+            try { l.onSetSectionInfoResponse(); } catch (Exception ignored) {}
+        }
+    }
+
+    private void dispatchSectionInfoUpdated(BulletinDistributorCodec.SectionInfo sectionInfo) {
+        for (OnNotificationSettingsListener l : notificationSettingsListeners) {
+            try { l.onSectionInfoUpdated(sectionInfo); } catch (Exception ignored) {}
+        }
+    }
+
+    private void dispatchSectionRemoved(String sectionId) {
+        for (OnNotificationSettingsListener l : notificationSettingsListeners) {
+            try { l.onSectionRemoved(sectionId); } catch (Exception ignored) {}
+        }
+    }
+
+    private void dispatchAlertLevelChanged(String sectionId, int level, boolean mirror) {
+        for (OnNotificationSettingsListener l : notificationSettingsListeners) {
+            try { l.onAlertLevelChanged(sectionId, level, mirror); } catch (Exception ignored) {}
+        }
+    }
+
+    private void dispatchGroupingChanged(String sectionId, int grouping) {
+        for (OnNotificationSettingsListener l : notificationSettingsListeners) {
+            try { l.onGroupingChanged(sectionId, grouping); } catch (Exception ignored) {}
+        }
+    }
+
+    private void dispatchSoundChanged(String sectionId, int sound) {
+        for (OnNotificationSettingsListener l : notificationSettingsListeners) {
+            try { l.onSoundChanged(sectionId, sound); } catch (Exception ignored) {}
+        }
+    }
+
+    private void dispatchCriticalAlertChanged(String sectionId, int criticalAlertSetting) {
+        for (OnNotificationSettingsListener l : notificationSettingsListeners) {
+            try { l.onCriticalAlertChanged(sectionId, criticalAlertSetting); } catch (Exception ignored) {}
         }
     }
 
@@ -330,10 +579,17 @@ public final class BridgeIpcDispatcher {
     public void updateConnectionState(boolean connected, String deviceName) {
         if (!connected) deviceObservation = new DeviceObservation(null, new BatteryObservation(null, null, 0));
         if (!connected) { clockFaces = null; currentFaceId = null; }
+        if (!connected) { watchDeviceProperties = null; sysdiagnoseInventory = null; }
         this.isConnected = connected;
         if (!connected) watchSettings.clear();
         if (!connected) { pigments.clear(); pigmentMirror = null; }
         if (!connected) { monograms.clear(); monogramMirror = null; }
+        if (!connected) {
+            healthSummary = null;
+            liveHeartRate = null;
+            liveHeartRateMonitorActive = false;
+            watchWorkoutTriggerStatus = "IDLE";
+        }
         for (OnDeviceStateListener l : stateListeners) {
             try {
                 l.onConnectionStateChanged(connected, deviceName);
@@ -393,24 +649,114 @@ public final class BridgeIpcDispatcher {
     }
     public synchronized byte[] createBulletinPayload(String title, String message, String sectionId,
             String sectionDisplayName, boolean sound, String publisherId, String recordId, String replyToken, String replyActionId) {
+        return createBulletinPayload(title, null, message, sectionId, sectionDisplayName, sound, sound,
+                BulletinDistributorCodec.UPDATE_TYPE_ADD, publisherId, recordId, replyToken, replyActionId, List.of());
+    }
+
+    public synchronized byte[] createBulletinPayload(
+            String title,
+            String subtitle,
+            String message,
+            String sectionId,
+            String sectionDisplayName,
+            boolean sound,
+            boolean turnsOnDisplay,
+            int updateType,
+            String publisherId,
+            String recordId,
+            String replyToken,
+            String replyActionId,
+            List<BulletinDistributorCodec.SupplementaryAction> actions) {
+        return createBulletinPayload(title, subtitle, message, sectionId, sectionDisplayName, sound,
+                turnsOnDisplay, updateType, publisherId, recordId, replyToken, replyActionId, actions, null);
+    }
+
+    /** Extended verified {@code BLTPBBulletin} and request delivery options. */
+    public record BulletinOptions(
+            boolean shouldPlayLightsAndSirens,
+            boolean includesSound,
+            boolean turnsOnDisplay,
+            Double publicationDate,
+            String dismissalId,
+            String threadId,
+            boolean suppressDelayForForwardedBulletins,
+            BulletinDistributorCodec.SectionIcon icon,
+            Integer interruptionLevel,
+            BulletinDistributorCodec.CommunicationContext communicationContext,
+            boolean hasSubordinateIcon) { }
+
+    public synchronized byte[] createBulletinPayload(
+            String title,
+            String subtitle,
+            String message,
+            String sectionId,
+            String sectionDisplayName,
+            boolean sound,
+            boolean turnsOnDisplay,
+            int updateType,
+            String publisherId,
+            String recordId,
+            String replyToken,
+            String replyActionId,
+            List<BulletinDistributorCodec.SupplementaryAction> actions, byte[] image) {
+        return createBulletinPayload(title, subtitle, message, sectionId, sectionDisplayName,
+                updateType, publisherId, recordId, replyToken, replyActionId, actions, image,
+                new BulletinOptions(sound, sound, turnsOnDisplay, null, null, null, false, null, null, null, false));
+    }
+
+    public synchronized byte[] createBulletinPayload(
+            String title,
+            String subtitle,
+            String message,
+            String sectionId,
+            String sectionDisplayName,
+            int updateType,
+            String publisherId,
+            String recordId,
+            String replyToken,
+            String replyActionId,
+            List<BulletinDistributorCodec.SupplementaryAction> actions,
+            byte[] image,
+            BulletinOptions options) {
+        if (options == null) {
+            throw new IllegalArgumentException("Missing bulletin options");
+        }
+        String resolvedPublisherId = publisherId != null ? publisherId : UUID.randomUUID().toString();
+        String resolvedRecordId = recordId != null ? recordId : UUID.randomUUID().toString();
+        String resolvedReplyToken = replyToken != null ? replyToken : UUID.randomUUID().toString();
         BulletinDistributorCodec.Bulletin bulletin = new BulletinDistributorCodec.Bulletin(
                 UUID.randomUUID().toString(),
                 sectionId,
                 sectionDisplayName,
                 title,
-                null,
+                subtitle,
                 message,
-                publisherId != null ? publisherId : UUID.randomUUID().toString(),
-                recordId != null ? recordId : UUID.randomUUID().toString(),
-                replyToken != null ? replyToken : UUID.randomUUID().toString(),
-                sound,
+                resolvedPublisherId,
+                resolvedRecordId,
+                resolvedReplyToken,
+                options.includesSound(),
                 2,
-                System.currentTimeMillis());
+                System.currentTimeMillis())
+                .withTurnsOnDisplay(options.turnsOnDisplay());
+        if (options.publicationDate() != null) bulletin.withPublicationDate(options.publicationDate());
+        if (options.dismissalId() != null) bulletin.withDismissalId(options.dismissalId());
+        if (options.threadId() != null) bulletin.withThreadId(options.threadId());
+        if (options.suppressDelayForForwardedBulletins()) bulletin.withSuppressDelayForForwardedBulletins(true);
+        if (options.icon() != null) bulletin.withIcon(options.icon());
+        if (options.interruptionLevel() != null) bulletin.withInterruptionLevel(options.interruptionLevel());
+        if (options.communicationContext() != null) bulletin.withCommunicationContext(options.communicationContext());
+        if (options.hasSubordinateIcon()) bulletin.withHasSubordinateIcon(true);
+        if (image != null) bulletin.withImage(image);
         if (replyActionId != null) bulletin.withTextInputAction(new BulletinDistributorCodec.TextInputAction(
                 replyActionId, notificationReplyLabel, notificationSendLabel));
+        if (actions != null) {
+            for (BulletinDistributorCodec.SupplementaryAction action : actions) {
+                bulletin.addSupplementaryAction(action);
+            }
+        }
 
-        BulletinDistributorCodec.BulletinRequest request =
-                new BulletinDistributorCodec.BulletinRequest(bulletin, sound, System.currentTimeMillis(), 0);
+        BulletinDistributorCodec.BulletinRequest request = new BulletinDistributorCodec.BulletinRequest(
+                bulletin, options.shouldPlayLightsAndSirens(), System.currentTimeMillis(), updateType);
 
         // HAL owns the native session UUID/state/sequence and appends its trailer at send time.
         return request.encode();

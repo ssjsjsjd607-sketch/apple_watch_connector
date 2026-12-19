@@ -6,6 +6,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
+import 'app_localizations_ko.dart';
+import 'app_localizations_ru.dart';
+import 'app_localizations_zh.dart';
 
 // ignore_for_file: type=lint
 
@@ -92,7 +95,30 @@ abstract class AppLocalizations {
       ];
 
   /// A list of this localizations delegate's supported locales.
-  static const List<Locale> supportedLocales = <Locale>[Locale('en')];
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('ko'),
+    Locale('ru'),
+    Locale('zh'),
+  ];
+
+  /// No description provided for @notificationImages.
+  ///
+  /// In en, this message translates to:
+  /// **'Include Images & Stickers'**
+  String get notificationImages;
+
+  /// No description provided for @nowPlayingEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Now Playing controls'**
+  String get nowPlayingEnabled;
+
+  /// No description provided for @weatherMapsCompass.
+  ///
+  /// In en, this message translates to:
+  /// **'Weather, Maps and Compass'**
+  String get weatherMapsCompass;
 
   /// No description provided for @bluetoothAdapter.
   ///
@@ -310,12 +336,6 @@ abstract class AppLocalizations {
   /// **'OK'**
   String get ok;
 
-  /// Caption above the face preview time slider.
-  ///
-  /// In en, this message translates to:
-  /// **'DIGITAL CROWN / TIME TRAVEL'**
-  String get digitalCrownTimeTravel;
-
   /// Application UI text.
   ///
   /// In en, this message translates to:
@@ -349,20 +369,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Track activity, heart rate, power zones, and GPS routes.'**
-  String get trackActivityHeartRatePowerZonesAndGpsRoutes;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Activity'**
   String get activity;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Move, Exercise, and Stand rings.'**
-  String get moveExerciseAndStandRings;
 
   /// Application UI text.
   ///
@@ -373,32 +381,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Heart rate measurements and alerts.'**
-  String get heartRateMeasurementsAndAlerts;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Compass & Waypoints'**
-  String get compassWaypoints;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Elevation, incline, coordinates, and Backtrack routes.'**
-  String get elevationInclineCoordinatesAndBacktrackRoutes;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Music'**
   String get music;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Stream audio and control playback.'**
-  String get streamAudioAndControlPlayback;
 
   /// Application UI text.
   ///
@@ -409,20 +393,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Send and receive messages, use dictation and quick replies.'**
-  String get sendAndReceiveMessagesUseDictationAndQuickReplies;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Phone'**
   String get phone;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Calls over Bluetooth or cellular.'**
-  String get callsOverBluetoothOrCellular;
 
   /// Application UI text.
   ///
@@ -433,44 +405,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Forecasts, UV index, precipitation, and wind.'**
-  String get forecastsUvIndexPrecipitationAndWind;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Maps'**
   String get maps;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn-by-turn directions with haptic feedback.'**
-  String get turnByTurnDirectionsWithHapticFeedback;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Noise'**
-  String get noise;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Monitor ambient noise levels in decibels.'**
-  String get monitorAmbientNoiseLevelsInDecibels;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Natural Titanium'**
-  String get naturalTitanium;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'49 mm'**
-  String get message49Mm;
 
   /// Application UI text.
   ///
@@ -565,42 +501,6 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Point the camera at your Apple Watch screen'**
-  String get pointTheCameraAtYourAppleWatchScreen;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter the 6-digit code shown on your watch'**
-  String get enterThe6DigitCodeShownOnYourWatch;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting for Bridge confirmation…'**
-  String get waitingForBridgeConfirmation;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Setup confirmed by the watch'**
-  String get setupConfirmedByTheWatch;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Setup is not confirmed yet. Apple Watch Bridge is still setting up the watch.'**
-  String get setupIsNotConfirmedYetAppleWatchBridgeIs;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'No setup confirmation from Bridge'**
-  String get noSetupConfirmationFromBridge;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Discover'**
   String get discover;
 
@@ -643,37 +543,13 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Health & Workouts'**
-  String get healthWorkouts;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Set up heart rate zones, GPS routes, and Activity rings'**
-  String get setUpHeartRateZonesGpsRoutesAndActivity;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Compass & Backtrack'**
-  String get compassBacktrack;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Navigate without an internet connection'**
-  String get navigateWithoutAnInternetConnection;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Notification Mirroring'**
   String get notificationMirroring;
 
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Set up SMS, calls, and messaging apps'**
+  /// **'Choose which apps mirror alerts to your watch'**
   String get setUpSmsCallsAndMessagingApps;
 
   /// Application UI text.
@@ -685,25 +561,19 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Apple Watch User Guide'**
-  String get appleWatchUserGuide;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'HAL Support & Diagnostics'**
   String get halSupportDiagnostics;
 
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Apple Watch Ultra 2 Controls'**
+  /// **'Apple Watch Controls'**
   String get appleWatchUltra2Controls;
 
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Use Double Tap, the Digital Crown, and the orange Action Button.'**
+  /// **'Use Double Tap, the Digital Crown, and the Action button (Ultra models).'**
   String get useDoubleTapTheDigitalCrownAndTheOrange;
 
   /// Application UI text.
@@ -775,12 +645,6 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'COLOR PALETTE'**
-  String get colorPalette;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Night Mode'**
   String get nightMode;
 
@@ -793,32 +657,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Elevation / Incline'**
-  String get elevationIncline;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Seconds'**
   String get seconds;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'No Bezel'**
-  String get noBezel;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'COMPLICATIONS (TAP TO CHANGE)'**
-  String get complicationsTapToChange;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Save Layout on Phone'**
-  String get saveLayoutOnPhone;
 
   /// Application UI text.
   ///
@@ -829,32 +669,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Choose a complication for {value0}'**
-  String chooseAComplicationFor(String value0);
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Cancel'**
   String get cancel;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'.watchface generated successfully'**
-  String get watchfaceGeneratedSuccessfully;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Created an Apple Watch package ({value0} bytes). '**
-  String createdAnAppleWatchPackageBytes(String value0);
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Includes Face.plist, metadata.plist, and slot configuration.'**
-  String get includesFacePlistMetadataPlistAndSlotConfiguration;
 
   /// Application UI text.
   ///
@@ -909,54 +725,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Import'**
   String get import;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Online Gallery'**
-  String get onlineGallery;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Downloaded from the Apple Watch Face catalog server.'**
-  String get downloadedFromTheAppleWatchFaceCatalogServer;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Imported Wayfinder'**
-  String get importedWayfinder;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Import Apple Watch Face'**
-  String get importAppleWatchFace;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Load a .watchface package (ZIP with Face.plist)'**
-  String get loadAWatchfacePackageZipWithFacePlist;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Watch face imported!'**
-  String get watchFaceImported;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Layout “{value0}” saved on your phone.'**
-  String layoutSavedOnYourPhone(String value0);
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Import Sample .watchface'**
-  String get importSampleWatchface;
 
   /// Application UI text.
   ///
@@ -1057,18 +825,6 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Action Button'**
-  String get actionButton;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Quick access to workouts, waypoints, the stopwatch, and the safety siren.'**
-  String get quickAccessToWorkoutsWaypointsTheStopwatchAndThe;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'ACTION'**
   String get action;
 
@@ -1081,38 +837,14 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Compass Waypoint'**
-  String get compassWaypoint;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Backtrack'**
   String get backtrack;
 
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Dive & Depth'**
-  String get diveDepth;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Flashlight'**
   String get flashlight;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'SAFETY SIREN'**
-  String get safetySiren;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Hold the Action Button on Apple Watch Ultra to play an 86-decibel alarm audible from up to 180 meters away.'**
-  String get holdTheActionButtonOnAppleWatchUltraTo;
 
   /// Application UI text.
   ///
@@ -1125,18 +857,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{value0} • Version {value1}'**
   String version(String value0, String value1);
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Show App on Apple Watch'**
-  String get showAppOnAppleWatch;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Display & Brightness'**
-  String get displayBrightness;
 
   /// Application UI text.
   ///
@@ -1159,24 +879,6 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Keep the watch face and app information visible when your wrist is down.'**
-  String get keepTheWatchFaceAndAppInformationVisibleWhen;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Always On'**
-  String get alwaysOn;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'WRIST RAISE'**
-  String get wristRaise;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Wake on Wrist Raise'**
   String get wakeOnWristRaise;
 
@@ -1189,74 +891,14 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'70 seconds'**
-  String get message70Seconds;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'15 seconds'**
-  String get message15Seconds;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Screen Wake Duration on Tap'**
-  String get screenWakeDurationOnTap;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Emergency SOS'**
-  String get emergencySos;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'FALL DETECTION'**
   String get fallDetection;
 
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'If Apple Watch detects a hard fall and you remain immobile for about a minute, it gives a haptic alert, sounds an alarm, and contacts emergency services.'**
-  String get ifAppleWatchDetectsAHardFallAndYou;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Fall Detection'**
-  String get fallDetection2;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'CRASH DETECTION'**
   String get crashDetection;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'After a severe car crash, Apple Watch shows the emergency call slider and automatically calls emergency services after 20 seconds.'**
-  String get afterASevereCarCrashAppleWatchShowsThe;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Crash Detection'**
-  String get crashDetection2;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'MEDICAL INFORMATION'**
-  String get medicalInformation;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Set Up Medical ID'**
-  String get setUpMedicalId;
 
   /// Application UI text.
   ///
@@ -1303,38 +945,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'CONNECTIVITY'**
-  String get connectivity;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Airplane Mode'**
   String get airplaneMode;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset & Unpair'**
-  String get resetUnpair;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Unpair Apple Watch'**
-  String get unpairAppleWatch;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'All data, watch faces, and settings will be erased from the device.'**
-  String get allDataWatchFacesAndSettingsWillBeErased;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Unpair'**
-  String get unpair;
 
   /// Application UI text.
   ///
@@ -1501,20 +1113,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Sounds & Haptics'**
-  String get soundsHaptics;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Notifications'**
   String get notifications;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Passcode'**
-  String get passcode;
 
   /// Application UI text.
   ///
@@ -1537,26 +1137,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Manage connected watches'**
-  String get manageConnectedWatches;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Add Apple Watch'**
-  String get addAppleWatch;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Notification Indicator'**
   String get notificationIndicator;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Shows a red dot at the top of the watch face when you have unread notifications.'**
-  String get showsARedDotAtTheTopOfThe;
 
   /// Application UI text.
   ///
@@ -1567,38 +1149,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Hide notification details until you tap the screen.'**
-  String get hideNotificationDetailsUntilYouTapTheScreen;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Notification Summary'**
-  String get notificationSummary;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'MIRROR PHONE ALERTS'**
   String get mirrorPhoneAlerts;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Forward alerts from these apps to Apple Watch with haptic feedback.'**
-  String get forwardAlertsFromTheseAppsToAppleWatchWith;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Messages (SMS & RCS)'**
-  String get messagesSmsRcs;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Phone & Calls'**
-  String get phoneCalls;
 
   /// Application UI text.
   ///
@@ -1609,38 +1161,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Calendar & Reminders'**
-  String get calendarReminders;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Banking Apps'**
-  String get bankingApps;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'BULLETIN RELAY TEST'**
-  String get bulletinRelayTest;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Send a test notification to Apple Watch over the secure com.apple.private.alloy.bulletindistributor IDS channel.'**
-  String get sendATestNotificationToAppleWatchOverThe;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Send Test Notification'**
   String get sendTestNotification;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Simulated Telegram / SMS with Taptic feedback'**
-  String get simulatedTelegramSmsWithTapticFeedback;
 
   /// Application UI text.
   ///
@@ -1651,92 +1173,14 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Android ↔ Apple Watch connection is working!'**
-  String get androidAppleWatchConnectionIsWorking;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Notification sent'**
-  String get notificationSent;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'BulletinRequest was handed to the watch protocol stack.'**
-  String get bulletinrequestWasHandedToTheWatchProtocolStack;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Change Passcode'**
-  String get changePasscode;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Simple Passcode (4 digits)'**
-  String get simplePasscode4Digits;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Unlock with Phone'**
   String get unlockWithPhone;
 
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Unlocking your phone automatically unlocks your trusted Apple Watch when worn.'**
-  String get unlockingYourPhoneAutomaticallyUnlocksYourTrustedAppleWatch;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'WRIST DETECTION'**
   String get wristDetection;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Lock Apple Watch when you take it off to protect your data and Apple Pay cards.'**
-  String get lockAppleWatchWhenYouTakeItOffTo;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Wrist Detection'**
-  String get wristDetection2;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'DATA SECURITY'**
-  String get dataSecurity;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Erase all Apple Watch data after 10 failed passcode attempts.'**
-  String get eraseAllAppleWatchDataAfter10FailedPasscode;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Erase Data (10 attempts)'**
-  String get eraseData10Attempts;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatic Updates'**
-  String get automaticUpdates;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Beta Updates'**
-  String get betaUpdates;
 
   /// Application UI text.
   ///
@@ -1771,38 +1215,14 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'HAPTIC FEEDBACK'**
-  String get hapticFeedback;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Haptic Alerts'**
   String get hapticAlerts;
 
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Default'**
-  String get defaultHaptic;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Prominent'**
   String get prominent;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Play an additional haptic before a notification.'**
-  String get playAnAdditionalHapticBeforeANotification;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'SYSTEM FEEDBACK'**
-  String get systemFeedback;
 
   /// Application UI text.
   ///
@@ -1821,12 +1241,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cover to Mute'**
   String get coverToMute;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Cover the display with your palm for at least 3 seconds to mute an incoming call or alert.'**
-  String get coverTheDisplayWithYourPalmForAtLeast;
 
   /// Application UI text.
   ///
@@ -1855,176 +1269,14 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Point the Camera'**
-  String get pointTheCamera;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep Apple Watch in the viewfinder'**
-  String get keepAppleWatchInTheViewfinder;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Place the Apple Watch screen in the center of the frame to recognize the pairing animation automatically.'**
-  String get placeTheAppleWatchScreenInTheCenterOf;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Pair Apple Watch Manually'**
-  String get pairAppleWatchManually;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Pair Manually'**
-  String get pairManually;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter the 6-digit Code'**
-  String get enterThe6DigitCode;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap the “i” icon on your Apple Watch to see the pairing code.'**
-  String get tapTheIIconOnYourAppleWatchTo;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Sync complete!'**
-  String get syncComplete;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Syncing Apple Watch'**
-  String get syncingAppleWatch;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Set Up Apple Watch'**
-  String get setUpAppleWatch;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep Bluetooth on and your watch close to your phone.'**
-  String get keepBluetoothOnAndYourWatchCloseToYour;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect Apple Watch to your Android phone to sync notifications, calls, and workouts.'**
-  String get connectAppleWatchToYourAndroidPhoneToSync;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Pair Apple Watch'**
   String get pairAppleWatch;
 
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Continue'**
-  String get continueAction;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Finish Setup'**
-  String get finishSetup;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Which wrist do you wear your watch on?'**
-  String get whichWristDoYouWearYourWatchOn;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Apple Watch adjusts wrist raise and gesture recognition for your selected wrist.'**
-  String get appleWatchAdjustsWristRaiseAndGestureRecognitionFor;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital Crown Position'**
-  String get digitalCrownPosition;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose which side the Digital Crown is on.'**
-  String get chooseWhichSideTheDigitalCrownIsOn;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital Crown on Right'**
-  String get digitalCrownOnRight;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital Crown on Left'**
-  String get digitalCrownOnLeft;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Always-On Display'**
   String get alwaysOnDisplay;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'The Always-On Retina display shows the time and important information without raising your wrist.'**
-  String get theAlwaysOnRetinaDisplayShowsTheTimeAnd;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable Always-On Display'**
-  String get enableAlwaysOnDisplay;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Create a Passcode'**
-  String get createAPasscode;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'A passcode protects your data, Apple Pay cards, and medical information.'**
-  String get aPasscodeProtectsYourDataApplePayCardsAnd;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Add a 4-digit Passcode'**
-  String get addA4DigitPasscode;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Titanium'**
-  String get titanium;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Sunny'**
-  String get sunny;
 
   /// Application UI text.
   ///
@@ -2155,20 +1407,8 @@ abstract class AppLocalizations {
   /// Application UI text.
   ///
   /// In en, this message translates to:
-  /// **'Selection confirmed by the watch.'**
-  String get selectionConfirmedByTheWatch;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Collection received from the watch.'**
   String get collectionReceivedFromTheWatch;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Incomplete collection received. Refresh again.'**
-  String get incompleteCollectionReceivedRefreshAgain;
 
   /// Application UI text.
   ///
@@ -2193,36 +1433,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New collection not received yet. Refresh again.'**
   String get newCollectionNotReceivedYetRefreshAgain;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting for the new watch face…'**
-  String get waitingForTheNewWatchFace;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting for the selected watch face…'**
-  String get waitingForTheSelectedWatchFace;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Command not sent. Refresh the watch face collection.'**
-  String get commandNotSentRefreshTheWatchFaceCollection;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Result not confirmed. Refresh the watch face collection.'**
-  String get resultNotConfirmedRefreshTheWatchFaceCollection;
-
-  /// Application UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Last sync: {value0}.'**
-  String lastSync(String value0);
 
   /// Heading when the watch face collection size is unknown.
   ///
@@ -2592,12 +1802,6 @@ abstract class AppLocalizations {
   /// Application UI label.
   ///
   /// In en, this message translates to:
-  /// **'ALWAYS ON'**
-  String get alwaysOn2;
-
-  /// Application UI label.
-  ///
-  /// In en, this message translates to:
   /// **'Bluetooth'**
   String get bluetooth;
 
@@ -2612,12 +1816,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Digital Crown'**
   String get digitalCrown;
-
-  /// Application UI label.
-  ///
-  /// In en, this message translates to:
-  /// **'Apple Watch Ultra 2 Action Button'**
-  String get appleWatchUltra2ActionButton;
 
   /// Application UI label.
   ///
@@ -2750,12 +1948,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Allow Bluetooth access'**
   String get connectionPermissions;
-
-  /// No description provided for @pairingRunning.
-  ///
-  /// In en, this message translates to:
-  /// **'Setup in progress'**
-  String get pairingRunning;
 
   /// No description provided for @resumeWatchSetup.
   ///
@@ -3153,12 +2345,6 @@ abstract class AppLocalizations {
   /// **'The backend currently stores one pairing. A saved pair is retained when disconnected.'**
   String get oneWatchBackend;
 
-  /// No description provided for @finishInitialSync.
-  ///
-  /// In en, this message translates to:
-  /// **'Finish initial synchronization'**
-  String get finishInitialSync;
-
   /// No description provided for @chooseDiscoveredWatch.
   ///
   /// In en, this message translates to:
@@ -3231,12 +2417,6 @@ abstract class AppLocalizations {
   /// **'The result is not confirmed. Refresh before making another change.'**
   String get nativeFaceUnknown;
 
-  /// No description provided for @nativeFaceImportHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a native .watchface package, including bundled photos and resources (up to 16 MiB). Compatibility is confirmed by the connected watch.'**
-  String get nativeFaceImportHint;
-
   /// No description provided for @nativeFaceCustomization.
   ///
   /// In en, this message translates to:
@@ -3291,23 +2471,11 @@ abstract class AppLocalizations {
   /// **'Native Configuration'**
   String get nativeFaceConfiguration;
 
-  /// No description provided for @nativeFaceConfigurationHint.
-  ///
-  /// In en, this message translates to:
-  /// **'These values come from the watch. Keep unknown fields intact. Available values and complication support depend on the face and watchOS.'**
-  String get nativeFaceConfigurationHint;
-
   /// No description provided for @nativeFaceApply.
   ///
   /// In en, this message translates to:
   /// **'Apply to Watch'**
   String get nativeFaceApply;
-
-  /// No description provided for @nativeFaceEditValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit Value'**
-  String get nativeFaceEditValue;
 
   /// No description provided for @nativeFaceValueHint.
   ///
@@ -3345,12 +2513,6 @@ abstract class AppLocalizations {
   /// **'This face may need photos or other resources. Export is unavailable until the complete native package can be read.'**
   String get nativeFaceResourceExportUnavailable;
 
-  /// No description provided for @nativeFaceLocalLayoutHint.
-  ///
-  /// In en, this message translates to:
-  /// **'This gallery contains local preview layouts. Native watch faces are managed in My Watch → Manage Watch Faces.'**
-  String get nativeFaceLocalLayoutHint;
-
   /// No description provided for @nativeFaceComplicationHint.
   ///
   /// In en, this message translates to:
@@ -3386,24 +2548,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This face changed or the watch reconnected. Open the face again before applying edits.'**
   String get nativeFaceConflict;
-
-  /// No description provided for @exportLocalFaceLayout.
-  ///
-  /// In en, this message translates to:
-  /// **'Export Local Layout'**
-  String get exportLocalFaceLayout;
-
-  /// No description provided for @localFaceLayoutSaved.
-  ///
-  /// In en, this message translates to:
-  /// **'Local layout saved'**
-  String get localFaceLayoutSaved;
-
-  /// No description provided for @localFaceLayoutSavedHint.
-  ///
-  /// In en, this message translates to:
-  /// **'This .watchlayout file contains a Companion preview layout. It is not an installable native watch face.'**
-  String get localFaceLayoutSavedHint;
 
   /// No description provided for @nativeFaceTimeStyle.
   ///
@@ -3662,12 +2806,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add to Watch'**
   String get nativeFaceAddToWatch;
-
-  /// No description provided for @nativeFaceTemplateHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose colors and complications before adding this face to your watch.'**
-  String get nativeFaceTemplateHint;
 
   /// No description provided for @nativeFaceDefaultPreview.
   ///
@@ -3962,6 +3100,3684 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reorder {face}'**
   String nativeFaceLibraryReorder(String face);
+
+  /// No description provided for @notificationForwarding.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward Phone Notifications'**
+  String get notificationForwarding;
+
+  /// No description provided for @notificationForwardingDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward notifications from Android apps to your Apple Watch. Existing notifications are restored silently after reconnecting.'**
+  String get notificationForwardingDescription;
+
+  /// No description provided for @notificationBridgeUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to an updated Android Bridge to configure forwarding.'**
+  String get notificationBridgeUnavailable;
+
+  /// No description provided for @notificationAccessRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow notification access on your phone.'**
+  String get notificationAccessRequired;
+
+  /// No description provided for @notificationForwardingPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification forwarding is paused.'**
+  String get notificationForwardingPaused;
+
+  /// No description provided for @notificationListenerWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for Android notification access to connect.'**
+  String get notificationListenerWaiting;
+
+  /// No description provided for @notificationWatchWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your Apple Watch to connect.'**
+  String get notificationWatchWaiting;
+
+  /// No description provided for @notificationForwardingReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to forward phone notifications.'**
+  String get notificationForwardingReady;
+
+  /// No description provided for @notificationAllowAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Notification Access'**
+  String get notificationAllowAccess;
+
+  /// No description provided for @notificationManageAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage Notification Access'**
+  String get notificationManageAccess;
+
+  /// No description provided for @notificationAccessDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Apple Watch Notification Mirror in Android settings.'**
+  String get notificationAccessDescription;
+
+  /// No description provided for @notificationAccessFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open notification access settings.'**
+  String get notificationAccessFailed;
+
+  /// No description provided for @notificationSettingsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save notification settings. Try again.'**
+  String get notificationSettingsFailed;
+
+  /// No description provided for @notificationAppDiscovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed Android apps appear here immediately, with recently notified apps highlighted. Tap any app to customize alerts, grouping, or sound.'**
+  String get notificationAppDiscovery;
+
+  /// No description provided for @notificationNoApps.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps observed yet'**
+  String get notificationNoApps;
+
+  /// No description provided for @notificationPending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} notifications or removals are waiting for delivery.'**
+  String notificationPending(int count);
+
+  /// No description provided for @notificationTestDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a test alert when forwarding is ready.'**
+  String get notificationTestDescription;
+
+  /// No description provided for @notificationTestBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a test notification from Watch Companion.'**
+  String get notificationTestBody;
+
+  /// No description provided for @notificationQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification Queued'**
+  String get notificationQueued;
+
+  /// No description provided for @notificationQueuedDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'The test alert is queued for your Apple Watch. Check the watch to confirm it appears.'**
+  String get notificationQueuedDetails;
+
+  /// No description provided for @notificationTestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification Not Queued'**
+  String get notificationTestFailed;
+
+  /// No description provided for @notificationTestFailedDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not queue the test alert. Check your watch connection and try again.'**
+  String get notificationTestFailedDetails;
+
+  /// No description provided for @notificationOnlyWhenLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Only When Phone Is Locked'**
+  String get notificationOnlyWhenLocked;
+
+  /// No description provided for @notificationOnlyWhenLockedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Suppress Watch notification alerts while your phone screen is unlocked and active.'**
+  String get notificationOnlyWhenLockedDescription;
+
+  /// No description provided for @notificationSearchApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Search apps'**
+  String get notificationSearchApps;
+
+  /// No description provided for @notificationFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get notificationFilterAll;
+
+  /// No description provided for @notificationFilterActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get notificationFilterActive;
+
+  /// No description provided for @notificationRetryPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry Pending Delivery'**
+  String get notificationRetryPending;
+
+  /// No description provided for @notificationTestAcknowledged.
+  ///
+  /// In en, this message translates to:
+  /// **'The Apple Watch acknowledged receipt over IDS. Check the watch screen to confirm it appeared.'**
+  String get notificationTestAcknowledged;
+
+  /// No description provided for @notificationTestDeliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The test alert did not reach the Apple Watch in time. Check the watch connection and try again.'**
+  String get notificationTestDeliveryFailed;
+
+  /// No description provided for @updateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Software updates are unavailable on this connection.'**
+  String get updateUnavailable;
+
+  /// No description provided for @updateConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your Apple Watch to check for updates.'**
+  String get updateConnect;
+
+  /// No description provided for @updateUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the watch\'s update status.'**
+  String get updateUnknown;
+
+  /// No description provided for @updateIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'No update is currently selected. Check for updates to query Apple\'s catalog.'**
+  String get updateIdle;
+
+  /// No description provided for @updateAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Update available'**
+  String get updateAvailable;
+
+  /// No description provided for @updatePreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading and preparing on your Apple Watch'**
+  String get updatePreparing;
+
+  /// No description provided for @updateWaitingPreparation.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for preparation conditions'**
+  String get updateWaitingPreparation;
+
+  /// No description provided for @updatePrepared.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to install'**
+  String get updatePrepared;
+
+  /// No description provided for @updateWaitingInstallation.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for installation conditions'**
+  String get updateWaitingInstallation;
+
+  /// No description provided for @updateInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing on your Apple Watch'**
+  String get updateInstalling;
+
+  /// No description provided for @updateRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the watch to restart and confirm the new build'**
+  String get updateRestart;
+
+  /// No description provided for @updateComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'The watch has confirmed the installed build.'**
+  String get updateComplete;
+
+  /// No description provided for @updateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The watch reported an update error. Refresh its status before continuing.'**
+  String get updateFailed;
+
+  /// No description provided for @updateStalled.
+  ///
+  /// In en, this message translates to:
+  /// **'The watch reports that progress has stalled.'**
+  String get updateStalled;
+
+  /// No description provided for @updateStageProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% of the current stage'**
+  String updateStageProgress(String percent);
+
+  /// No description provided for @updateRequirements.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your watch on its charger with at least 50% battery and connected to Wi-Fi. Keep the companion nearby. Downloading, verification and installation are performed by the watch.'**
+  String get updateRequirements;
+
+  /// No description provided for @updateTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Review and accept the update agreement in Settings → General → Software Update on your watch, then refresh here.'**
+  String get updateTerms;
+
+  /// No description provided for @updateDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download and Prepare'**
+  String get updateDownload;
+
+  /// No description provided for @updateInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Update'**
+  String get updateInstall;
+
+  /// No description provided for @updateRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh Status'**
+  String get updateRefresh;
+
+  /// No description provided for @updateConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Install watchOS {version} ({build})? The watch will restart. Keep it on the charger until installation finishes.'**
+  String updateConfirm(String version, String build);
+
+  /// No description provided for @updateQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Request queued. Waiting for confirmation from the watch.'**
+  String get updateQueued;
+
+  /// No description provided for @updateNotQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'The request could not be queued. Refresh the watch\'s status and try again.'**
+  String get updateNotQueued;
+
+  /// No description provided for @updateUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery is unconfirmed. Refresh status before issuing another command.'**
+  String get updateUnconfirmed;
+
+  /// No description provided for @updateInstallUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'An installation request was already submitted. Refresh status or finish installation on the watch. The request will not be resent automatically.'**
+  String get updateInstallUnconfirmed;
+
+  /// No description provided for @updateDownloadSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Download: {size}'**
+  String updateDownloadSize(String size);
+
+  /// No description provided for @updateRequiredSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Required free space: {size}'**
+  String updateRequiredSpace(String size);
+
+  /// No description provided for @opticalCameraPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera permission is required to scan the Apple Watch.'**
+  String get opticalCameraPermissionDenied;
+
+  /// No description provided for @opticalNoCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'No camera is available on this device.'**
+  String get opticalNoCamera;
+
+  /// No description provided for @filterJournal.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter journal'**
+  String get filterJournal;
+
+  /// No description provided for @jumpToBottom.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom'**
+  String get jumpToBottom;
+
+  /// No description provided for @copiedToClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get copiedToClipboard;
+
+  /// No description provided for @noMatchingJournalLines.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching log lines'**
+  String get noMatchingJournalLines;
+
+  /// No description provided for @watchConnectionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair, reconnect, and check bridge link status'**
+  String get watchConnectionSubtitle;
+
+  /// Opt-in toggle to include experimental pairing strategies for legacy Apple Watch models.
+  ///
+  /// In en, this message translates to:
+  /// **'Include Legacy Watches (watchOS 1–9)'**
+  String get includeLegacyWatches;
+
+  /// Subtitle explaining the experimental legacy Apple Watch pairing strategies toggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Experimental support for older Apple Watch models (Strategies 1–3).'**
+  String get includeLegacyWatchesSubtitle;
+
+  /// Badge showing an experimental legacy pairing strategy identifier such as S1, S2, or S3.
+  ///
+  /// In en, this message translates to:
+  /// **'Legacy {strategy}'**
+  String legacyStrategyBadge(String strategy);
+
+  /// Trailing label for an internal-only watch face complication slot that has no published providers.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in'**
+  String get nativeFaceBuiltInSlot;
+
+  /// Subtitle explaining that an internal-only watch face complication slot cannot be changed from Companion.
+  ///
+  /// In en, this message translates to:
+  /// **'Set on Apple Watch'**
+  String get nativeFaceBuiltInSlotHint;
+
+  /// Section header for the observed sleep stage breakdown card.
+  ///
+  /// In en, this message translates to:
+  /// **'SLEEP STAGES'**
+  String get sleepStages;
+
+  /// Label for total asleep duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Time Asleep'**
+  String get sleepAsleep;
+
+  /// Sleep analysis stage label for Awake.
+  ///
+  /// In en, this message translates to:
+  /// **'Awake'**
+  String get sleepAwake;
+
+  /// Sleep analysis stage label for Core sleep.
+  ///
+  /// In en, this message translates to:
+  /// **'Core'**
+  String get sleepCore;
+
+  /// Sleep analysis stage label for Deep sleep.
+  ///
+  /// In en, this message translates to:
+  /// **'Deep'**
+  String get sleepDeep;
+
+  /// Sleep analysis stage label for REM sleep.
+  ///
+  /// In en, this message translates to:
+  /// **'REM'**
+  String get sleepRem;
+
+  /// Sleep analysis stage label for AsleepUnspecified.
+  ///
+  /// In en, this message translates to:
+  /// **'Asleep (Unspecified)'**
+  String get sleepUnspecified;
+
+  /// Label for In Bed duration union.
+  ///
+  /// In en, this message translates to:
+  /// **'In Bed'**
+  String get sleepInBed;
+
+  /// Transparency note showing uncovered minutes inside the sleep session window.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min uncovered in session window'**
+  String sleepCoverageGapNote(int minutes);
+
+  /// Transparency note showing overlapping stage minutes resolved via prevailing stage.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min overlapping stage rows resolved'**
+  String sleepOverlapNote(int minutes);
+
+  /// Button label to request fresh Health data from Apple Watch.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync Now'**
+  String get healthSyncNow;
+
+  /// Status message when on-demand Health pull is queued.
+  ///
+  /// In en, this message translates to:
+  /// **'Health sync requested from Apple Watch.'**
+  String get healthSyncQueued;
+
+  /// Status message when on-demand Health pull is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your Apple Watch to sync fresh Health data.'**
+  String get healthSyncUnavailable;
+
+  /// Action label to export Health data.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get healthExport;
+
+  /// Action sheet title for exporting Health data.
+  ///
+  /// In en, this message translates to:
+  /// **'Export Health Data'**
+  String get healthExportTitle;
+
+  /// Option to export Health data as JSON.
+  ///
+  /// In en, this message translates to:
+  /// **'Export JSON'**
+  String get healthExportJson;
+
+  /// Option to export Health data as CSV.
+  ///
+  /// In en, this message translates to:
+  /// **'Export CSV'**
+  String get healthExportCsv;
+
+  /// Feedback after saving Health export file.
+  ///
+  /// In en, this message translates to:
+  /// **'Health data saved.'**
+  String get healthExportSaved;
+
+  /// Feedback when saving Health export file fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save health export.'**
+  String get healthExportFailed;
+
+  /// Badge indicating cached offline Health data from last Watch sync.
+  ///
+  /// In en, this message translates to:
+  /// **'CACHED'**
+  String get healthCached;
+
+  /// Segmented control label for Today activity view.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get healthToday;
+
+  /// Segmented control label for 7-day trend view.
+  ///
+  /// In en, this message translates to:
+  /// **'7 Days'**
+  String get healthSevenDays;
+
+  /// Section header for Activity rings and totals.
+  ///
+  /// In en, this message translates to:
+  /// **'ACTIVITY'**
+  String get healthActivitySection;
+
+  /// Section header for physiological vitals.
+  ///
+  /// In en, this message translates to:
+  /// **'VITALS'**
+  String get healthVitalsSection;
+
+  /// Section header for decoded HealthKit workouts.
+  ///
+  /// In en, this message translates to:
+  /// **'RECENT WORKOUTS'**
+  String get healthWorkoutsSection;
+
+  /// Label for resting heart rate.
+  ///
+  /// In en, this message translates to:
+  /// **'Resting HR'**
+  String get healthRestingHr;
+
+  /// Label for walking heart rate average.
+  ///
+  /// In en, this message translates to:
+  /// **'Walking HR Avg'**
+  String get healthWalkingHr;
+
+  /// Label for 1-minute heart rate recovery.
+  ///
+  /// In en, this message translates to:
+  /// **'HR Recovery'**
+  String get healthHrRecovery;
+
+  /// Label for heart rate variability SDNN.
+  ///
+  /// In en, this message translates to:
+  /// **'HRV (SDNN)'**
+  String get healthHrv;
+
+  /// Label for respiratory rate.
+  ///
+  /// In en, this message translates to:
+  /// **'Respiratory Rate'**
+  String get healthRespiratoryRate;
+
+  /// Label for sleeping wrist temperature.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrist Temp'**
+  String get healthWristTemp;
+
+  /// Label for body temperature.
+  ///
+  /// In en, this message translates to:
+  /// **'Body Temp'**
+  String get healthBodyTemp;
+
+  /// Label for VO2 Max cardio fitness.
+  ///
+  /// In en, this message translates to:
+  /// **'Cardio Fitness'**
+  String get healthVo2Max;
+
+  /// Label for blood pressure systolic/diastolic.
+  ///
+  /// In en, this message translates to:
+  /// **'Blood Pressure'**
+  String get healthBloodPressure;
+
+  /// Label for sleeping breathing disturbances.
+  ///
+  /// In en, this message translates to:
+  /// **'Breathing Dist.'**
+  String get healthBreathingDisturbances;
+
+  /// Label for environmental audio exposure.
+  ///
+  /// In en, this message translates to:
+  /// **'Env. Sound'**
+  String get healthAudioExposure;
+
+  /// Label for headphone audio exposure.
+  ///
+  /// In en, this message translates to:
+  /// **'Headphone Audio'**
+  String get healthHeadphoneAudio;
+
+  /// Label for body mass / weight.
+  ///
+  /// In en, this message translates to:
+  /// **'Weight'**
+  String get healthBodyMass;
+
+  /// Label for body fat percentage.
+  ///
+  /// In en, this message translates to:
+  /// **'Body Fat'**
+  String get healthBodyFat;
+
+  /// Label for flights climbed.
+  ///
+  /// In en, this message translates to:
+  /// **'Flights'**
+  String get healthFlights;
+
+  /// Label for distance traveled.
+  ///
+  /// In en, this message translates to:
+  /// **'Distance'**
+  String get healthDistance;
+
+  /// Label for basal/resting energy burned.
+  ///
+  /// In en, this message translates to:
+  /// **'Resting Energy'**
+  String get healthBasalEnergy;
+
+  /// Label for time in daylight.
+  ///
+  /// In en, this message translates to:
+  /// **'Daylight'**
+  String get healthDaylight;
+
+  /// Label for mindful session minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Mindful'**
+  String get healthMindful;
+
+  /// Label for dietary water.
+  ///
+  /// In en, this message translates to:
+  /// **'Water'**
+  String get healthWater;
+
+  /// Caption above the 24-hour stand bar strip.
+  ///
+  /// In en, this message translates to:
+  /// **'Stand Hours (24h)'**
+  String get healthStandHoursStrip;
+
+  /// Subtitle showing today min, max, and average heart rate.
+  ///
+  /// In en, this message translates to:
+  /// **'Today: {min}–{max} · Avg {avg}'**
+  String healthTodayRange(String min, String max, String avg);
+
+  /// Banner title for recent 7-day heart or sleep apnea alert events.
+  ///
+  /// In en, this message translates to:
+  /// **'Health alerts (7d)'**
+  String get healthAlertsSevenDays;
+
+  /// Correlated workout average and maximum heart rate.
+  ///
+  /// In en, this message translates to:
+  /// **'Avg {avg} · Max {max} bpm'**
+  String healthAvgMaxHr(String avg, String max);
+
+  /// Footer showing last sync timestamp and deduplicated sample count.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time} · {samples} samples'**
+  String healthLastUpdated(String time, int samples);
+
+  /// Caption when the Watch has not synced a daily goal yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal not reported'**
+  String get healthGoalUnobserved;
+
+  /// Segmented control tab for 30-day activity trend.
+  ///
+  /// In en, this message translates to:
+  /// **'30 Days'**
+  String get healthThirtyDays;
+
+  /// Badge when Activity Rings are paused on watchOS.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get healthRingsPaused;
+
+  /// Section header for Apple Watch ECG recordings.
+  ///
+  /// In en, this message translates to:
+  /// **'ECG RECORDINGS'**
+  String get healthEcgSection;
+
+  /// ECG lead and sampling rate subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lead I · {hz} Hz'**
+  String healthEcgLeadLabel(String hz);
+
+  /// Section header for running, cycling, diving, and mobility telemetry.
+  ///
+  /// In en, this message translates to:
+  /// **'ULTRA & PERFORMANCE'**
+  String get healthPerformanceSection;
+
+  /// Label for running power in watts.
+  ///
+  /// In en, this message translates to:
+  /// **'Running Power'**
+  String get healthRunningPower;
+
+  /// Label for running speed.
+  ///
+  /// In en, this message translates to:
+  /// **'Running Speed'**
+  String get healthRunningSpeed;
+
+  /// Label for running stride length.
+  ///
+  /// In en, this message translates to:
+  /// **'Stride Length'**
+  String get healthStrideLength;
+
+  /// Label for running vertical oscillation.
+  ///
+  /// In en, this message translates to:
+  /// **'Vertical Osc.'**
+  String get healthVerticalOscillation;
+
+  /// Label for running ground contact time.
+  ///
+  /// In en, this message translates to:
+  /// **'Ground Contact'**
+  String get healthGroundContact;
+
+  /// Label for cycling power in watts.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycling Power'**
+  String get healthCyclingPower;
+
+  /// Label for cycling speed.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycling Speed'**
+  String get healthCyclingSpeed;
+
+  /// Label for cycling cadence in rpm.
+  ///
+  /// In en, this message translates to:
+  /// **'Cadence'**
+  String get healthCyclingCadence;
+
+  /// Label for functional threshold power.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycling FTP'**
+  String get healthCyclingFtp;
+
+  /// Label for Apple Watch Ultra underwater depth.
+  ///
+  /// In en, this message translates to:
+  /// **'Underwater Depth'**
+  String get healthUnderwaterDepth;
+
+  /// Label for Apple Watch Ultra water temperature.
+  ///
+  /// In en, this message translates to:
+  /// **'Water Temp'**
+  String get healthWaterTemp;
+
+  /// Label for walking speed.
+  ///
+  /// In en, this message translates to:
+  /// **'Walking Speed'**
+  String get healthWalkingSpeed;
+
+  /// Label for walking step length.
+  ///
+  /// In en, this message translates to:
+  /// **'Step Length'**
+  String get healthStepLength;
+
+  /// Label for walking steadiness.
+  ///
+  /// In en, this message translates to:
+  /// **'Steadiness'**
+  String get healthWalkingSteadiness;
+
+  /// Label for walking asymmetry percentage.
+  ///
+  /// In en, this message translates to:
+  /// **'Asymmetry'**
+  String get healthWalkingAsymmetry;
+
+  /// Label for walking double support percentage.
+  ///
+  /// In en, this message translates to:
+  /// **'Double Support'**
+  String get healthDoubleSupport;
+
+  /// Label for six-minute walk test distance.
+  ///
+  /// In en, this message translates to:
+  /// **'6-Min Walk'**
+  String get healthSixMinWalk;
+
+  /// Label for atrial fibrillation burden.
+  ///
+  /// In en, this message translates to:
+  /// **'AFib Burden'**
+  String get healthAfibBurden;
+
+  /// Label for watchOS workout effort score.
+  ///
+  /// In en, this message translates to:
+  /// **'Workout Effort'**
+  String get healthWorkoutEffort;
+
+  /// Button label to export a workout GPS route as GPX.
+  ///
+  /// In en, this message translates to:
+  /// **'Export GPX'**
+  String get healthExportGpx;
+
+  /// Count of recorded GPS points in a workout route.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} GPS pts'**
+  String healthRoutePoints(int count);
+
+  /// Cumulative elevation gain along a workout route.
+  ///
+  /// In en, this message translates to:
+  /// **'↑ {meters} m'**
+  String healthElevationGain(String meters);
+
+  /// Label for body height measurement.
+  ///
+  /// In en, this message translates to:
+  /// **'Height'**
+  String get healthHeight;
+
+  /// Label for body mass index measurement.
+  ///
+  /// In en, this message translates to:
+  /// **'BMI'**
+  String get healthBmi;
+
+  /// Label for lean body mass measurement.
+  ///
+  /// In en, this message translates to:
+  /// **'Lean Body Mass'**
+  String get healthLeanBodyMass;
+
+  /// Label for daily move time duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Move Time'**
+  String get healthMoveTime;
+
+  /// Label for daily cycling distance.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycling'**
+  String get healthCyclingDistance;
+
+  /// Label for daily swimming distance.
+  ///
+  /// In en, this message translates to:
+  /// **'Swimming'**
+  String get healthSwimmingDistance;
+
+  /// High heart rate alert count over 7 days.
+  ///
+  /// In en, this message translates to:
+  /// **'High HR ×{count}'**
+  String healthAlertHighHr(int count);
+
+  /// Low heart rate alert count over 7 days.
+  ///
+  /// In en, this message translates to:
+  /// **'Low HR ×{count}'**
+  String healthAlertLowHr(int count);
+
+  /// Irregular heart rhythm alert count over 7 days.
+  ///
+  /// In en, this message translates to:
+  /// **'Irregular Rhythm ×{count}'**
+  String healthAlertIrregularRhythm(int count);
+
+  /// Sleep apnea alert count over 7 days.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep Apnea ×{count}'**
+  String healthAlertSleepApnea(int count);
+
+  /// Shown when notification app search/filter returns no matches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching apps'**
+  String get noMatchingApps;
+
+  /// Shown when watch face gallery search returns no matches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching watch faces'**
+  String get noMatchingWatchFaces;
+
+  /// Shown when a searchable option picker returns no matches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching options'**
+  String get noMatchingItems;
+
+  /// Destructive button to clear a previously paired Apple Watch from this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Saved Watch'**
+  String get forgetSavedWatch;
+
+  /// Confirmation dialog message before removing the saved watch pairing.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes the saved watch pairing and keys from this device so you can pair again. If the watch still shows paired, erase or unpair it on the watch too.'**
+  String get forgetSavedWatchDetail;
+
+  /// Destructive confirmation action to remove the saved watch pairing.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Watch'**
+  String get forgetSavedWatchAction;
+
+  /// Title of the native custom watch face studio.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom Face Studio'**
+  String get customFaceStudioTitle;
+
+  /// Subtitle on the Face Gallery entry card for Custom Face Studio.
+  ///
+  /// In en, this message translates to:
+  /// **'3D depth layers, dials, photos & live kaleidoscope'**
+  String get customFaceStudioSubtitle;
+
+  /// Action button to create a new custom watch face.
+  ///
+  /// In en, this message translates to:
+  /// **'Create Custom Face'**
+  String get customFaceStudioNew;
+
+  /// Studio engine option using native watchOS Photos v2 with 3D foreground depth layer.
+  ///
+  /// In en, this message translates to:
+  /// **'3D Depth Face'**
+  String get customFaceEnginePhotos3d;
+
+  /// Studio engine option using native watchOS 60 FPS custom Kaleidoscope.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Kaleidoscope'**
+  String get customFaceEngineKaleidoscope;
+
+  /// Studio tab for templates and saved drafts.
+  ///
+  /// In en, this message translates to:
+  /// **'Presets'**
+  String get customFaceTabPresets;
+
+  /// Studio tab for backgrounds, photos, and color grading.
+  ///
+  /// In en, this message translates to:
+  /// **'Backdrop'**
+  String get customFaceTabBackdrop;
+
+  /// Studio tab for bezels, emblems, text, and 3D depth over clock.
+  ///
+  /// In en, this message translates to:
+  /// **'Dial & 3D'**
+  String get customFaceTabLayers;
+
+  /// Studio tab for watchOS clock font, size, color, and filter style.
+  ///
+  /// In en, this message translates to:
+  /// **'Clock'**
+  String get customFaceTabClock;
+
+  /// Studio tab for Kaleidoscope geometry style and Digital Crown preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Motion'**
+  String get customFaceTabMotion;
+
+  /// Studio tab for native watchOS complications.
+  ///
+  /// In en, this message translates to:
+  /// **'Widgets'**
+  String get customFaceTabComplications;
+
+  /// Toggle placing a bezel, emblem, or text layer in front of the live watchOS time digits.
+  ///
+  /// In en, this message translates to:
+  /// **'3D In Front of Clock'**
+  String get customFaceDepthOverClock;
+
+  /// Indicator badge when the current design includes a native foreground layer over the watchOS clock.
+  ///
+  /// In en, this message translates to:
+  /// **'3D Depth Active'**
+  String get customFaceDepthBadge;
+
+  /// Section header for locally saved custom watch face designs.
+  ///
+  /// In en, this message translates to:
+  /// **'My Custom Designs'**
+  String get customFaceSavedDrafts;
+
+  /// Action to save the current custom watch face design locally.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Draft'**
+  String get customFaceSaveDraft;
+
+  /// Confirmation status after saving a custom design draft.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to My Custom Designs'**
+  String get customFaceDraftSaved;
+
+  /// Action to export a native watchOS .watchface package file.
+  ///
+  /// In en, this message translates to:
+  /// **'Export .watchface'**
+  String get customFaceExportPackage;
+
+  /// Confirmation status after exporting a .watchface file.
+  ///
+  /// In en, this message translates to:
+  /// **'Exported .watchface package'**
+  String get customFaceExported;
+
+  /// Primary CTA button to compile and install the custom watch face onto Apple Watch.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Apple Watch'**
+  String get customFaceAddToWatch;
+
+  /// Hint shown below Add button when Apple Watch is disconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect Watch to install (you can still save & export)'**
+  String get customFaceConnectToInstall;
+
+  /// Button to pick a background photo from device storage.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Photo'**
+  String get customFacePickPhoto;
+
+  /// Button to add a custom text/brand layer.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Text'**
+  String get customFaceAddText;
+
+  /// Button to add a vector emblem/sticker layer.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Emblem'**
+  String get customFaceAddEmblem;
+
+  /// Short interactive hint when a layer or photo is selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag on Watch screen to position layer'**
+  String get customFaceDragHint;
+
+  /// Slider label previewing live Digital Crown kaleidoscope animation.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital Crown Rotation'**
+  String get customFaceCrownPreview;
+
+  /// Undo last edit in Custom Face Studio.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get customFaceUndo;
+
+  /// Redo reverted edit in Custom Face Studio.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get customFaceRedo;
+
+  /// Generates a random harmonic custom watch face.
+  ///
+  /// In en, this message translates to:
+  /// **'Surprise Me'**
+  String get customFaceSurpriseMe;
+
+  /// Import an existing Photos or Kaleidoscope .watchface file to remix it.
+  ///
+  /// In en, this message translates to:
+  /// **'Remix .watchface'**
+  String get customFaceRemixImport;
+
+  /// Extracts matching accent and watchOS clock colors from the selected photo.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-Theme from Photo'**
+  String get customFaceAutoTheme;
+
+  /// Interactive brush lifting painted photo areas in front of the live clock.
+  ///
+  /// In en, this message translates to:
+  /// **'3D Depth Brush'**
+  String get customFaceDepthBrush;
+
+  /// Erase mode for the 3D Depth Brush.
+  ///
+  /// In en, this message translates to:
+  /// **'Eraser'**
+  String get customFaceBrushErase;
+
+  /// Clears all 3D Depth Brush strokes.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Mask'**
+  String get customFaceBrushClear;
+
+  /// Short guidance shown while 3D Depth Brush mode is active.
+  ///
+  /// In en, this message translates to:
+  /// **'Paint directly over your photo to lift the subject in front of the clock'**
+  String get customFaceBrushHint;
+
+  /// Button to import a transparent PNG/WebP sticker or logo layer.
+  ///
+  /// In en, this message translates to:
+  /// **'Add PNG'**
+  String get customFaceAddSticker;
+
+  /// Section title for watchOS 26.2 video animation on wrist raise.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Motion (Wrist Raise)'**
+  String get customFaceMotionLive;
+
+  /// Button to pick a short video clip for Live Motion.
+  ///
+  /// In en, this message translates to:
+  /// **'Import Video'**
+  String get customFaceMotionImportVideo;
+
+  /// Button to generate a procedural H.264 Live Motion clip from the current canvas.
+  ///
+  /// In en, this message translates to:
+  /// **'Animate Canvas'**
+  String get customFaceMotionGenerate;
+
+  /// Badge shown when a Live Motion video clip is attached to the watch face.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Motion Active'**
+  String get customFaceMotionActive;
+
+  /// Opens the full watchOS 26.2 time-color pigment picker.
+  ///
+  /// In en, this message translates to:
+  /// **'All 186 watchOS Colors'**
+  String get customFaceAllWatchColors;
+
+  /// Opens the watchOS 26.2 style-color pigment picker for Duotone/Tritone/Monotone.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter Color'**
+  String get customFaceStyleColor;
+
+  /// Picker for watchOS 26.2 numeral scripts (15 scripts).
+  ///
+  /// In en, this message translates to:
+  /// **'Numerals Script'**
+  String get customFaceNumerals;
+
+  /// Slider controlling watchOS imageAOTBrightness in Always-On Display.
+  ///
+  /// In en, this message translates to:
+  /// **'Always-On Brightness'**
+  String get customFaceAotBrightness;
+
+  /// Selector for decorative framing pods behind watchOS complications.
+  ///
+  /// In en, this message translates to:
+  /// **'Widget Frame Pods'**
+  String get customFaceComplicationPods;
+
+  /// Label for the multi-slide cycling album strip.
+  ///
+  /// In en, this message translates to:
+  /// **'Album Slides'**
+  String get customFaceSlides;
+
+  /// Button adding another slide to the watch face album (up to 24).
+  ///
+  /// In en, this message translates to:
+  /// **'Add Slide'**
+  String get customFaceAddSlide;
+
+  /// Header for the layer Z-order and visibility list.
+  ///
+  /// In en, this message translates to:
+  /// **'Layer Stack'**
+  String get customFaceLayerStack;
+
+  /// Dialog title for entering or managing WPA2 Wi-Fi credentials sent to the watch.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi for Watch'**
+  String get wifiCredentialsTitle;
+
+  /// Explanation shown in the Wi-Fi credentials dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your WPA2 or WPA3 Wi-Fi name and password. Bridge stores them encrypted in Android Keystore and sends them to your watch during setup and sync.'**
+  String get wifiCredentialsHint;
+
+  /// Placeholder for Wi-Fi SSID input field.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi name (SSID)'**
+  String get wifiSsidPlaceholder;
+
+  /// Placeholder for WPA2 Wi-Fi password input field.
+  ///
+  /// In en, this message translates to:
+  /// **'Password (8–63 characters)'**
+  String get wifiPasswordPlaceholder;
+
+  /// Primary action when watch is connected: save Wi-Fi credentials and send to watch.
+  ///
+  /// In en, this message translates to:
+  /// **'Save & Send to Watch'**
+  String get wifiSendToWatch;
+
+  /// Primary action when watch is disconnected: save Wi-Fi credentials for automatic setup transfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Wi-Fi'**
+  String get wifiSaveForSetup;
+
+  /// Action to send already-saved or root-detected phone Wi-Fi without re-entering the password.
+  ///
+  /// In en, this message translates to:
+  /// **'Send saved / phone Wi-Fi'**
+  String get wifiSendExisting;
+
+  /// Destructive action removing saved Wi-Fi credentials from Bridge.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear saved Wi-Fi'**
+  String get wifiClearSaved;
+
+  /// Subtitle on the Wi-Fi row showing the currently saved network SSID.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved: {ssid}'**
+  String wifiSavedSubtitle(String ssid);
+
+  /// Confirmation message after saving Wi-Fi credentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi saved encrypted in Bridge. It will be sent automatically during watch setup or when you connect.'**
+  String get wifiSavedHint;
+
+  /// Confirmation message after clearing saved Wi-Fi credentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Wi-Fi credentials were removed from Bridge.'**
+  String get wifiClearedHint;
+
+  /// Validation message shown when Wi-Fi SSID or password fails WPA2 rules.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a network name (1–32 bytes) and an ASCII password (8–63 characters).'**
+  String get wifiInvalidPasswordHint;
+
+  /// Placeholder text in the My Watch inline settings search bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Settings'**
+  String get searchSettings;
+
+  /// Empty state shown when inline Watch settings search returns no rows.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching settings'**
+  String get searchSettingsNoMatches;
+
+  /// Bottom tab label for the combined Health & Fitness tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Health'**
+  String get healthTab;
+
+  /// Segmented switcher label for Fitness rings and trends view.
+  ///
+  /// In en, this message translates to:
+  /// **'Fitness'**
+  String get fitnessMode;
+
+  /// Segmented switcher label for Health summary and categories view.
+  ///
+  /// In en, this message translates to:
+  /// **'Health'**
+  String get healthMode;
+
+  /// Section heading above the grouped Health categories card.
+  ///
+  /// In en, this message translates to:
+  /// **'Health Categories'**
+  String get healthCategories;
+
+  /// Section heading above pinned Health summary metric cards.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned'**
+  String get pinnedSection;
+
+  /// Section heading above Fitness trends bento card.
+  ///
+  /// In en, this message translates to:
+  /// **'Trends'**
+  String get trendsSection;
+
+  /// Card title for the locally derived sleep efficiency estimate (distinct from native HKDataTypeAppleSleepScore).
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep Efficiency (est.)'**
+  String get sleepScoreLabel;
+
+  /// Fitness bento card title for daily step count.
+  ///
+  /// In en, this message translates to:
+  /// **'Step Count'**
+  String get stepCountLabel;
+
+  /// Fitness bento card title for daily walking/running distance.
+  ///
+  /// In en, this message translates to:
+  /// **'Step Distance'**
+  String get stepDistanceLabel;
+
+  /// Editorial hero card title at the top of the Face Gallery.
+  ///
+  /// In en, this message translates to:
+  /// **'New Watch Faces'**
+  String get newFacesHeroTitle;
+
+  /// Editorial hero card caption in the Face Gallery.
+  ///
+  /// In en, this message translates to:
+  /// **'The latest Apple Watch faces.'**
+  String get newFacesHeroSubtitle;
+
+  /// Navigation bar title for the Watch Info (i) details screen.
+  ///
+  /// In en, this message translates to:
+  /// **'About Watch'**
+  String get watchInfoTitle;
+
+  /// Action pill label inside the All Watches modal sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Watch'**
+  String get addWatchAction;
+
+  /// Muted subtitle on the active face row inside the Edit My Faces sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Watch Face'**
+  String get currentFaceBadge;
+
+  /// Modal sheet title for the seasonal watch face color pigment catalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Face Colors'**
+  String get faceColorsTitle;
+
+  /// Health category row label for Heart Rate, HRV, and ECG.
+  ///
+  /// In en, this message translates to:
+  /// **'Heart'**
+  String get heartCategory;
+
+  /// Health category row label for Sleep and Sleep Score.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep'**
+  String get sleepCategory;
+
+  /// Health category row label for Vitals (SpO2, Respiratory, Wrist Temp).
+  ///
+  /// In en, this message translates to:
+  /// **'Vitals'**
+  String get vitalsCategory;
+
+  /// Health category row label for recorded Workouts.
+  ///
+  /// In en, this message translates to:
+  /// **'Workouts'**
+  String get workoutsCategory;
+
+  /// Health category row label for Running Power, Depth, and Effort metrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Ultra & Performance'**
+  String get ultraCategory;
+
+  /// Detail screen title for Activity Rings daily & 7-day breakdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity Rings'**
+  String get activityDetailTitle;
+
+  /// Button label to view all watch faces in a full grid.
+  ///
+  /// In en, this message translates to:
+  /// **'See All'**
+  String get viewAllFaces;
+
+  /// No description provided for @healthSharingSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Health sharing'**
+  String get healthSharingSettings;
+
+  /// No description provided for @healthSharingUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The request could not be completed.'**
+  String get healthSharingUnavailable;
+
+  /// No description provided for @healthConnectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share to Health Connect'**
+  String get healthConnectTitle;
+
+  /// No description provided for @healthConnectDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Share permitted Watch data with Health Connect. Use Android Settings to manage access or delete shared records.'**
+  String get healthConnectDescription;
+
+  /// No description provided for @healthConnectPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage permissions'**
+  String get healthConnectPermissions;
+
+  /// No description provided for @healthConnectPermissionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission required'**
+  String get healthConnectPermissionRequired;
+
+  /// No description provided for @healthConnectSharing.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing records…'**
+  String get healthConnectSharing;
+
+  /// No description provided for @healthConnectRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing needs a retry'**
+  String get healthConnectRetry;
+
+  /// No description provided for @healthConnectRetryAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry sharing'**
+  String get healthConnectRetryAction;
+
+  /// No description provided for @healthConnectUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date'**
+  String get healthConnectUpToDate;
+
+  /// No description provided for @healthHistoryBackfill.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch Watch history'**
+  String get healthHistoryBackfill;
+
+  /// No description provided for @healthHistoryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Request older records your Watch still has. Sync resumes when the Watch reconnects.'**
+  String get healthHistoryDescription;
+
+  /// No description provided for @healthHistoryPending.
+  ///
+  /// In en, this message translates to:
+  /// **'History sync queued'**
+  String get healthHistoryPending;
+
+  /// No description provided for @healthHistoryComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'History sync complete'**
+  String get healthHistoryComplete;
+
+  /// No description provided for @phoneServices.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone Services'**
+  String get phoneServices;
+
+  /// No description provided for @phoneCalls.
+  ///
+  /// In en, this message translates to:
+  /// **'Calls'**
+  String get phoneCalls;
+
+  /// No description provided for @phoneContacts.
+  ///
+  /// In en, this message translates to:
+  /// **'Contacts'**
+  String get phoneContacts;
+
+  /// No description provided for @phoneCallHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Call History'**
+  String get phoneCallHistory;
+
+  /// No description provided for @phoneSmsSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync SMS'**
+  String get phoneSmsSync;
+
+  /// No description provided for @phoneSmsSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send SMS from Watch'**
+  String get phoneSmsSend;
+
+  /// No description provided for @phoneCallReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Android call access is enabled'**
+  String get phoneCallReady;
+
+  /// No description provided for @phoneCallAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile calls need the Bridge wearable call service enabled on Android.'**
+  String get phoneCallAccess;
+
+  /// No description provided for @phoneCallPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow outgoing calls'**
+  String get phoneCallPermission;
+
+  /// No description provided for @phoneCallNotificationAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow call notification access'**
+  String get phoneCallNotificationAccess;
+
+  /// No description provided for @phoneGrantPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Grant Android access'**
+  String get phoneGrantPermission;
+
+  /// No description provided for @phoneSyncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get phoneSyncNow;
+
+  /// No description provided for @phoneSmsNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiving SIM number'**
+  String get phoneSmsNumber;
+
+  /// No description provided for @phoneSaveNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Save receiving number'**
+  String get phoneSaveNumber;
+
+  /// No description provided for @phoneSmsNumberNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the phone number for the receiving SIM.'**
+  String get phoneSmsNumberNeeded;
+
+  /// No description provided for @phoneSmsSimNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an SMS SIM in Android settings.'**
+  String get phoneSmsSimNeeded;
+
+  /// No description provided for @phoneSyncRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get phoneSyncRunning;
+
+  /// No description provided for @phoneSyncNeedsWatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your Apple Watch to sync.'**
+  String get phoneSyncNeedsWatch;
+
+  /// No description provided for @phoneSyncConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date'**
+  String get phoneSyncConfirmed;
+
+  /// No description provided for @phoneSyncTransferred.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery acknowledged by Watch'**
+  String get phoneSyncTransferred;
+
+  /// No description provided for @phoneSyncRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync incomplete. Try again.'**
+  String get phoneSyncRetry;
+
+  /// No description provided for @phoneSettingsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone settings unavailable. Try again.'**
+  String get phoneSettingsUnavailable;
+
+  /// No description provided for @androidWatchUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock phone with Apple Watch'**
+  String get androidWatchUnlock;
+
+  /// No description provided for @androidWatchUnlockDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Wear your unlocked, passcode-protected Watch nearby. After a failed fingerprint, Android can ask the Watch for a fresh proof. Bluetooth signal strength cannot measure distance or prevent relays.'**
+  String get androidWatchUnlockDetails;
+
+  /// No description provided for @openUnlockSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open unlock settings'**
+  String get openUnlockSettings;
+
+  /// Clock settings page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Clock Sync'**
+  String get clockSyncTitle;
+
+  /// No description provided for @clockAlarms.
+  ///
+  /// In en, this message translates to:
+  /// **'Alarms'**
+  String get clockAlarms;
+
+  /// No description provided for @clockTimers.
+  ///
+  /// In en, this message translates to:
+  /// **'Timers'**
+  String get clockTimers;
+
+  /// No description provided for @clockCities.
+  ///
+  /// In en, this message translates to:
+  /// **'World Clock'**
+  String get clockCities;
+
+  /// No description provided for @clockShareWithAndroid.
+  ///
+  /// In en, this message translates to:
+  /// **'Share with Android Clock'**
+  String get clockShareWithAndroid;
+
+  /// No description provided for @clockSendCities.
+  ///
+  /// In en, this message translates to:
+  /// **'Send Android cities to Watch'**
+  String get clockSendCities;
+
+  /// No description provided for @clockSendNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Send Cities Now'**
+  String get clockSendNow;
+
+  /// No description provided for @clockBridgeUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Bridge is unavailable.'**
+  String get clockBridgeUnavailable;
+
+  /// No description provided for @clockAppUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone sharing requires AOSP Clock.'**
+  String get clockAppUnavailable;
+
+  /// No description provided for @clockRootRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone sharing requires a rooted Bridge connection.'**
+  String get clockRootRequired;
+
+  /// No description provided for @clockAlarmAppUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This AOSP Clock build does not support alarm sharing.'**
+  String get clockAlarmAppUnsupported;
+
+  /// No description provided for @clockWatchUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for Apple Watch.'**
+  String get clockWatchUnavailable;
+
+  /// No description provided for @clockSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get clockSyncing;
+
+  /// No description provided for @clockConfirming.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for Clock to confirm the change.'**
+  String get clockConfirming;
+
+  /// No description provided for @clockRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Clock sync needs a retry.'**
+  String get clockRequestFailed;
+
+  /// No description provided for @clockShortPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume the short paused timer to share it.'**
+  String get clockShortPaused;
+
+  /// No description provided for @clockNoCities.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a city in Android Clock to send it to Watch.'**
+  String get clockNoCities;
+
+  /// No description provided for @clockSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced'**
+  String get clockSynced;
+
+  /// No description provided for @clockCitiesSent.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 city sent} other{{count} cities sent}}'**
+  String clockCitiesSent(int count);
+
+  /// No description provided for @clockNewTimer.
+  ///
+  /// In en, this message translates to:
+  /// **'New Watch Timer'**
+  String get clockNewTimer;
+
+  /// No description provided for @clockTimerLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Label (optional)'**
+  String get clockTimerLabel;
+
+  /// No description provided for @clockPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get clockPause;
+
+  /// No description provided for @clockResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get clockResume;
+
+  /// No description provided for @clockStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get clockStop;
+
+  /// No description provided for @clockStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get clockStart;
+
+  /// No description provided for @clockOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get clockOn;
+
+  /// No description provided for @clockOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get clockOff;
+
+  /// Export action sheet button to save Apple Health export.xml.
+  ///
+  /// In en, this message translates to:
+  /// **'Export Apple Health XML'**
+  String get healthExportAppleXml;
+
+  /// No description provided for @healthBloodGlucose.
+  ///
+  /// In en, this message translates to:
+  /// **'Blood Glucose'**
+  String get healthBloodGlucose;
+
+  /// No description provided for @healthBasalBodyTemp.
+  ///
+  /// In en, this message translates to:
+  /// **'Basal Body Temp'**
+  String get healthBasalBodyTemp;
+
+  /// No description provided for @healthSoundReduction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound Reduction'**
+  String get healthSoundReduction;
+
+  /// No description provided for @healthWaistCircumference.
+  ///
+  /// In en, this message translates to:
+  /// **'Waist'**
+  String get healthWaistCircumference;
+
+  /// No description provided for @healthStairAscent.
+  ///
+  /// In en, this message translates to:
+  /// **'Stair Ascent'**
+  String get healthStairAscent;
+
+  /// No description provided for @healthStairDescent.
+  ///
+  /// In en, this message translates to:
+  /// **'Stair Descent'**
+  String get healthStairDescent;
+
+  /// No description provided for @healthRowingSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Rowing Speed'**
+  String get healthRowingSpeed;
+
+  /// No description provided for @healthSkiingSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'XC Skiing Speed'**
+  String get healthSkiingSpeed;
+
+  /// No description provided for @healthPaddleSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Paddle Speed'**
+  String get healthPaddleSpeed;
+
+  /// No description provided for @healthPhysicalEffort.
+  ///
+  /// In en, this message translates to:
+  /// **'Physical Effort'**
+  String get healthPhysicalEffort;
+
+  /// No description provided for @healthSwimStrokes.
+  ///
+  /// In en, this message translates to:
+  /// **'Swim Strokes'**
+  String get healthSwimStrokes;
+
+  /// No description provided for @healthPushCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushes'**
+  String get healthPushCount;
+
+  /// No description provided for @healthWheelchairDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Wheelchair'**
+  String get healthWheelchairDistance;
+
+  /// No description provided for @healthSnowSportsDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Snow Sports'**
+  String get healthSnowSportsDistance;
+
+  /// No description provided for @healthPaddleDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Paddle Sports'**
+  String get healthPaddleDistance;
+
+  /// No description provided for @healthRowingDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Rowing'**
+  String get healthRowingDistance;
+
+  /// No description provided for @healthXcSkiingDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'XC Skiing'**
+  String get healthXcSkiingDistance;
+
+  /// No description provided for @healthSkatingDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Skating'**
+  String get healthSkatingDistance;
+
+  /// No description provided for @healthDietaryEnergy.
+  ///
+  /// In en, this message translates to:
+  /// **'Dietary Energy'**
+  String get healthDietaryEnergy;
+
+  /// No description provided for @healthDietaryCaffeine.
+  ///
+  /// In en, this message translates to:
+  /// **'Caffeine'**
+  String get healthDietaryCaffeine;
+
+  /// No description provided for @healthAlertsRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Health alerts'**
+  String get healthAlertsRecent;
+
+  /// No description provided for @healthAlertHypertension.
+  ///
+  /// In en, this message translates to:
+  /// **'Hypertension (30d) ×{count}'**
+  String healthAlertHypertension(int count);
+
+  /// No description provided for @healthAlertLowCardioFitness.
+  ///
+  /// In en, this message translates to:
+  /// **'Low Cardio Fitness (30d) ×{count}'**
+  String healthAlertLowCardioFitness(int count);
+
+  /// No description provided for @healthAlertAudioExposure.
+  ///
+  /// In en, this message translates to:
+  /// **'Loud Environment (7d) ×{count}'**
+  String healthAlertAudioExposure(int count);
+
+  /// No description provided for @healthAlertHeadphoneAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Loud Headphones (7d) ×{count}'**
+  String healthAlertHeadphoneAudio(int count);
+
+  /// No description provided for @healthAlertWalkingSteadiness.
+  ///
+  /// In en, this message translates to:
+  /// **'Walking Steadiness (30d) ×{count}'**
+  String healthAlertWalkingSteadiness(int count);
+
+  /// No description provided for @healthSleepSevenDayTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'7-Night Sleep Trend'**
+  String get healthSleepSevenDayTrend;
+
+  /// No description provided for @healthVitalsSevenDayTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'7-Day Vitals Trend'**
+  String get healthVitalsSevenDayTrend;
+
+  /// No description provided for @bodyMeasurementsCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Body Measurements'**
+  String get bodyMeasurementsCategory;
+
+  /// No description provided for @mobilityCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobility'**
+  String get mobilityCategory;
+
+  /// No description provided for @hearingCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Hearing'**
+  String get hearingCategory;
+
+  /// No description provided for @cycleSymptomsCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycle & Symptoms'**
+  String get cycleSymptomsCategory;
+
+  /// No description provided for @mindfulnessHygieneCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Mindfulness & Hygiene'**
+  String get mindfulnessHygieneCategory;
+
+  /// No description provided for @healthWellnessSection.
+  ///
+  /// In en, this message translates to:
+  /// **'WELLNESS & HYGIENE'**
+  String get healthWellnessSection;
+
+  /// No description provided for @healthHandwashing.
+  ///
+  /// In en, this message translates to:
+  /// **'Handwashing'**
+  String get healthHandwashing;
+
+  /// No description provided for @healthToothbrushing.
+  ///
+  /// In en, this message translates to:
+  /// **'Toothbrushing'**
+  String get healthToothbrushing;
+
+  /// No description provided for @healthMenstrualFlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Menstrual Flow'**
+  String get healthMenstrualFlow;
+
+  /// No description provided for @healthIntermenstrualBleeding.
+  ///
+  /// In en, this message translates to:
+  /// **'Spotting (30d)'**
+  String get healthIntermenstrualBleeding;
+
+  /// No description provided for @healthOvulationTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Ovulation Test'**
+  String get healthOvulationTest;
+
+  /// No description provided for @healthCervicalMucus.
+  ///
+  /// In en, this message translates to:
+  /// **'Cervical Mucus'**
+  String get healthCervicalMucus;
+
+  /// No description provided for @healthRecentSymptoms.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent Symptoms (7d)'**
+  String get healthRecentSymptoms;
+
+  /// No description provided for @healthNoObservedCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Observed health categories will appear here once synced from your Apple Watch.'**
+  String get healthNoObservedCategories;
+
+  /// No description provided for @healthWorkoutStrokes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} strokes'**
+  String healthWorkoutStrokes(int count);
+
+  /// No description provided for @healthWorkoutFlights.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} flights'**
+  String healthWorkoutFlights(int count);
+
+  /// No description provided for @notificationWatchSettingsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch Settings'**
+  String get notificationWatchSettingsSection;
+
+  /// No description provided for @notificationWatchSettingsFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced natively with your Apple Watch.'**
+  String get notificationWatchSettingsFooter;
+
+  /// No description provided for @notificationIndicatorDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a red dot at the top of the watch face for unread notifications.'**
+  String get notificationIndicatorDescription;
+
+  /// No description provided for @notificationShowSummaryWhenLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Summary When Locked'**
+  String get notificationShowSummaryWhenLocked;
+
+  /// No description provided for @notificationShowSummaryWhenLockedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show brief notification summaries while your Apple Watch is locked.'**
+  String get notificationShowSummaryWhenLockedDescription;
+
+  /// No description provided for @notificationTapToShowFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to Show Full Notification'**
+  String get notificationTapToShowFull;
+
+  /// No description provided for @notificationTapToShowFullDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide notification details until you tap the alert on your watch.'**
+  String get notificationTapToShowFullDescription;
+
+  /// No description provided for @notificationCoverToMuteDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Rest your palm on the watch display to silence alerts.'**
+  String get notificationCoverToMuteDescription;
+
+  /// No description provided for @notificationForwardingSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone Forwarding'**
+  String get notificationForwardingSection;
+
+  /// No description provided for @notificationWhenPhoneUnlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'When Phone Is Unlocked'**
+  String get notificationWhenPhoneUnlocked;
+
+  /// No description provided for @notificationScreenOnAlways.
+  ///
+  /// In en, this message translates to:
+  /// **'Always'**
+  String get notificationScreenOnAlways;
+
+  /// No description provided for @notificationScreenOnQuietly.
+  ///
+  /// In en, this message translates to:
+  /// **'Quietly'**
+  String get notificationScreenOnQuietly;
+
+  /// No description provided for @notificationScreenOnSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get notificationScreenOnSkip;
+
+  /// No description provided for @notificationScreenOnAlwaysDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Alert on your watch even while you are using your phone.'**
+  String get notificationScreenOnAlwaysDescription;
+
+  /// No description provided for @notificationScreenOnQuietlyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Deliver silently to Notification Center on your watch while using your phone.'**
+  String get notificationScreenOnQuietlyDescription;
+
+  /// No description provided for @notificationScreenOnSkipDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not forward new alerts while your phone screen is unlocked.'**
+  String get notificationScreenOnSkipDescription;
+
+  /// No description provided for @notificationMirrorDnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror Android Do Not Disturb'**
+  String get notificationMirrorDnd;
+
+  /// No description provided for @notificationMirrorDndDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Suppress Watch alerts while Do Not Disturb is active on your phone.'**
+  String get notificationMirrorDndDescription;
+
+  /// No description provided for @notificationFilterQuietOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Quiet & Off'**
+  String get notificationFilterQuietOff;
+
+  /// No description provided for @notificationEnableAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable All'**
+  String get notificationEnableAll;
+
+  /// No description provided for @notificationDisableAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable All'**
+  String get notificationDisableAll;
+
+  /// No description provided for @notificationSummaryCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'{blocked} off · {quiet} quiet'**
+  String notificationSummaryCounts(int blocked, int quiet);
+
+  /// No description provided for @notificationAppStatusOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get notificationAppStatusOff;
+
+  /// No description provided for @notificationAppStatusQuiet.
+  ///
+  /// In en, this message translates to:
+  /// **'Deliver Quietly'**
+  String get notificationAppStatusQuiet;
+
+  /// No description provided for @notificationAppStatusRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get notificationAppStatusRecent;
+
+  /// No description provided for @notificationAppAlertDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Alert Delivery'**
+  String get notificationAppAlertDelivery;
+
+  /// No description provided for @notificationAppAllowNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Notifications'**
+  String get notificationAppAllowNotifications;
+
+  /// No description provided for @notificationAppDeliverQuietly.
+  ///
+  /// In en, this message translates to:
+  /// **'Deliver Quietly'**
+  String get notificationAppDeliverQuietly;
+
+  /// No description provided for @notificationAppNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications Off'**
+  String get notificationAppNotificationsOff;
+
+  /// No description provided for @notificationGroupingSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification Grouping'**
+  String get notificationGroupingSection;
+
+  /// No description provided for @notificationGroupingAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically'**
+  String get notificationGroupingAuto;
+
+  /// No description provided for @notificationGroupingByApp.
+  ///
+  /// In en, this message translates to:
+  /// **'By App'**
+  String get notificationGroupingByApp;
+
+  /// No description provided for @notificationGroupingOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get notificationGroupingOff;
+
+  /// No description provided for @notificationSoundSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound'**
+  String get notificationSoundSection;
+
+  /// No description provided for @notificationSoundOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound Off'**
+  String get notificationSoundOff;
+
+  /// No description provided for @notificationTestSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Test & Diagnostics'**
+  String get notificationTestSection;
+
+  /// No description provided for @notificationCustomizeTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize Test Message'**
+  String get notificationCustomizeTest;
+
+  /// No description provided for @notificationTestTitlePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Title (optional)'**
+  String get notificationTestTitlePlaceholder;
+
+  /// No description provided for @notificationTestMessagePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Message (optional)'**
+  String get notificationTestMessagePlaceholder;
+
+  /// No description provided for @notificationTestDeliveredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered to Apple Watch'**
+  String get notificationTestDeliveredTitle;
+
+  /// No description provided for @notificationTestWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for Apple Watch confirmation…'**
+  String get notificationTestWaiting;
+
+  /// No description provided for @notificationTestTimedOutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No Confirmation Received'**
+  String get notificationTestTimedOutTitle;
+
+  /// No description provided for @notificationTestTimedOutDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'The alert was queued, but your Apple Watch did not acknowledge it within 15 seconds.'**
+  String get notificationTestTimedOutDetails;
+
+  /// No description provided for @notificationDeliveryDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent Delivery Diagnostics'**
+  String get notificationDeliveryDiagnostics;
+
+  /// No description provided for @notificationDiagnosticsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent delivery events recorded yet.'**
+  String get notificationDiagnosticsEmpty;
+
+  /// No description provided for @notificationDiagnosticsPrivacyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Only package IDs, timestamps, and status codes are recorded — never notification text.'**
+  String get notificationDiagnosticsPrivacyNote;
+
+  /// No description provided for @notificationLastWatchAlertPlayed.
+  ///
+  /// In en, this message translates to:
+  /// **'Last Watch alert: Played'**
+  String get notificationLastWatchAlertPlayed;
+
+  /// No description provided for @notificationLastWatchAlertSuppressed.
+  ///
+  /// In en, this message translates to:
+  /// **'Last Watch alert: Delivered quietly'**
+  String get notificationLastWatchAlertSuppressed;
+
+  /// No description provided for @notificationLastWatchAlertNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No Watch alert telemetry recorded yet'**
+  String get notificationLastWatchAlertNone;
+
+  /// No description provided for @notificationDiagQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get notificationDiagQueued;
+
+  /// No description provided for @notificationDiagAppAck.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch Acknowledged'**
+  String get notificationDiagAppAck;
+
+  /// No description provided for @notificationDiagLightsPlayed.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch Alerted'**
+  String get notificationDiagLightsPlayed;
+
+  /// No description provided for @notificationDiagLightsSuppressed.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered Quietly'**
+  String get notificationDiagLightsSuppressed;
+
+  /// No description provided for @notificationDiagFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery Failed'**
+  String get notificationDiagFailed;
+
+  /// No description provided for @notificationDiagExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery Expired'**
+  String get notificationDiagExpired;
+
+  /// No description provided for @notificationDiagRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get notificationDiagRejected;
+
+  /// No description provided for @notificationDiagDismissed.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismissed on Watch'**
+  String get notificationDiagDismissed;
+
+  /// No description provided for @notificationDiagReplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Replied from Watch'**
+  String get notificationDiagReplied;
+
+  /// No description provided for @notificationDiagAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Action from Watch'**
+  String get notificationDiagAction;
+
+  /// No description provided for @notificationDiagSnoozed.
+  ///
+  /// In en, this message translates to:
+  /// **'Snoozed on Watch'**
+  String get notificationDiagSnoozed;
+
+  /// No description provided for @companionServicesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Media & Services'**
+  String get companionServicesSection;
+
+  /// No description provided for @companionServicesFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Control media playback and live companion feeds mirrored to your Apple Watch.'**
+  String get companionServicesFooter;
+
+  /// No description provided for @watchSettingStoredOfflineNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on this device. Changes will sync when your Apple Watch connects.'**
+  String get watchSettingStoredOfflineNotice;
+
+  /// No description provided for @watchSettingUnpairedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair an Apple Watch to view and change Watch settings.'**
+  String get watchSettingUnpairedNotice;
+
+  /// No description provided for @watchSettingCommandRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'This setting change was rejected. Try again when your Apple Watch is ready.'**
+  String get watchSettingCommandRejected;
+
+  /// No description provided for @watchSettingCommandFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not send setting to Apple Watch. Check the connection and try again.'**
+  String get watchSettingCommandFailed;
+
+  /// No description provided for @watchSettingDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get watchSettingDismiss;
+
+  /// No description provided for @displayBrightnessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Display & Brightness'**
+  String get displayBrightnessTitle;
+
+  /// No description provided for @displayBrightnessHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Brightness'**
+  String get displayBrightnessHeader;
+
+  /// No description provided for @displayBrightnessLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get displayBrightnessLow;
+
+  /// No description provided for @displayBrightnessMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get displayBrightnessMedium;
+
+  /// No description provided for @displayBrightnessHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get displayBrightnessHigh;
+
+  /// No description provided for @displayAlwaysOnHideComplications.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Sensitive Complications'**
+  String get displayAlwaysOnHideComplications;
+
+  /// No description provided for @displayAlwaysOnFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Always-On keeps the watch face visible when your wrist is down. Hide sensitive complications to obscure personal data while dimmed.'**
+  String get displayAlwaysOnFooter;
+
+  /// No description provided for @displayTextSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Text Size'**
+  String get displayTextSize;
+
+  /// No description provided for @displayTextSizePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps that support Dynamic Type will adjust to your preferred reading size.'**
+  String get displayTextSizePreview;
+
+  /// No description provided for @displayWakeSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake'**
+  String get displayWakeSection;
+
+  /// No description provided for @displayWakeOnCrownUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake on Crown Up'**
+  String get displayWakeOnCrownUp;
+
+  /// No description provided for @displayWakeDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake Duration'**
+  String get displayWakeDuration;
+
+  /// No description provided for @displayWakeFor15Seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake for 15 Seconds'**
+  String get displayWakeFor15Seconds;
+
+  /// No description provided for @displayWakeFor70Seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake for 70 Seconds'**
+  String get displayWakeFor70Seconds;
+
+  /// No description provided for @displayWakeDurationFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how long the Apple Watch display stays on when you tap to wake it.'**
+  String get displayWakeDurationFooter;
+
+  /// No description provided for @appViewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'App View'**
+  String get appViewTitle;
+
+  /// No description provided for @appViewGrid.
+  ///
+  /// In en, this message translates to:
+  /// **'Grid View'**
+  String get appViewGrid;
+
+  /// No description provided for @appViewList.
+  ///
+  /// In en, this message translates to:
+  /// **'List View'**
+  String get appViewList;
+
+  /// No description provided for @appViewFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose whether apps on your Apple Watch appear as a cloud of icons in Grid View or an alphabetical List View.'**
+  String get appViewFooter;
+
+  /// No description provided for @watchOrientationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch Orientation'**
+  String get watchOrientationTitle;
+
+  /// No description provided for @orientationWearWatchOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Wear Watch On'**
+  String get orientationWearWatchOn;
+
+  /// No description provided for @orientationCrownOnLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital Crown on Left Side'**
+  String get orientationCrownOnLeft;
+
+  /// No description provided for @orientationCrownOnRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital Crown on Right Side'**
+  String get orientationCrownOnRight;
+
+  /// No description provided for @orientationFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Choosing your wrist and Digital Crown preference lets Apple Watch wake when you raise your wrist and orient the display properly.'**
+  String get orientationFooter;
+
+  /// No description provided for @returnToClockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Return to Clock'**
+  String get returnToClockTitle;
+
+  /// No description provided for @returnToClockAlways.
+  ///
+  /// In en, this message translates to:
+  /// **'Always'**
+  String get returnToClockAlways;
+
+  /// No description provided for @returnToClockAfter2Minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'After 2 Minutes'**
+  String get returnToClockAfter2Minutes;
+
+  /// No description provided for @returnToClockAfter1Hour.
+  ///
+  /// In en, this message translates to:
+  /// **'After 1 Hour'**
+  String get returnToClockAfter1Hour;
+
+  /// No description provided for @returnToClockPressCrown.
+  ///
+  /// In en, this message translates to:
+  /// **'When Digital Crown Pressed'**
+  String get returnToClockPressCrown;
+
+  /// No description provided for @returnToClockFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose when Apple Watch returns to the watch face from an open app after the screen sleeps.'**
+  String get returnToClockFooter;
+
+  /// No description provided for @generalAutoLaunchSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-Launch'**
+  String get generalAutoLaunchSection;
+
+  /// No description provided for @generalAutoLaunchAudioApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-Launch Audio Apps'**
+  String get generalAutoLaunchAudioApps;
+
+  /// No description provided for @generalAutoLaunchPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-Launch Phone Controls'**
+  String get generalAutoLaunchPhone;
+
+  /// No description provided for @generalFeaturesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get generalFeaturesSection;
+
+  /// No description provided for @generalNightstandMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Nightstand Mode'**
+  String get generalNightstandMode;
+
+  /// No description provided for @generalEnableScreenshots.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Screenshots'**
+  String get generalEnableScreenshots;
+
+  /// No description provided for @generalBackgroundAppRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Background App Refresh'**
+  String get generalBackgroundAppRefresh;
+
+  /// No description provided for @generalHandoff.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Handoff'**
+  String get generalHandoff;
+
+  /// No description provided for @generalFocusSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Focus & Do Not Disturb'**
+  String get generalFocusSection;
+
+  /// No description provided for @generalMirrorDnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror Do Not Disturb'**
+  String get generalMirrorDnd;
+
+  /// No description provided for @generalWorkoutDnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Workout Do Not Disturb'**
+  String get generalWorkoutDnd;
+
+  /// No description provided for @generalUnitsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Units & Measurement'**
+  String get generalUnitsSection;
+
+  /// No description provided for @generalTemperatureUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Temperature'**
+  String get generalTemperatureUnit;
+
+  /// No description provided for @unitCelsius.
+  ///
+  /// In en, this message translates to:
+  /// **'Celsius (°C)'**
+  String get unitCelsius;
+
+  /// No description provided for @unitFahrenheit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fahrenheit (°F)'**
+  String get unitFahrenheit;
+
+  /// No description provided for @generalMeasurementSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Measurement System'**
+  String get generalMeasurementSystem;
+
+  /// No description provided for @unitMetric.
+  ///
+  /// In en, this message translates to:
+  /// **'Metric'**
+  String get unitMetric;
+
+  /// No description provided for @unitUS.
+  ///
+  /// In en, this message translates to:
+  /// **'US'**
+  String get unitUS;
+
+  /// No description provided for @unitUK.
+  ///
+  /// In en, this message translates to:
+  /// **'UK'**
+  String get unitUK;
+
+  /// No description provided for @watchClockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clock'**
+  String get watchClockTitle;
+
+  /// No description provided for @clockWatchSettingsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch Clock'**
+  String get clockWatchSettingsSection;
+
+  /// No description provided for @clockSpeakTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak Time'**
+  String get clockSpeakTime;
+
+  /// No description provided for @clockSpeakTimeControlWithSilent.
+  ///
+  /// In en, this message translates to:
+  /// **'Control With Silent Mode'**
+  String get clockSpeakTimeControlWithSilent;
+
+  /// No description provided for @clockSpeakTimeAlways.
+  ///
+  /// In en, this message translates to:
+  /// **'Always Speak'**
+  String get clockSpeakTimeAlways;
+
+  /// No description provided for @clockSpeakTimeCharacterVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Character Voices'**
+  String get clockSpeakTimeCharacterVoice;
+
+  /// No description provided for @clockChimes.
+  ///
+  /// In en, this message translates to:
+  /// **'Chimes'**
+  String get clockChimes;
+
+  /// No description provided for @clockChimesSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get clockChimesSchedule;
+
+  /// No description provided for @clockChimesHourly.
+  ///
+  /// In en, this message translates to:
+  /// **'Hourly'**
+  String get clockChimesHourly;
+
+  /// No description provided for @clockChimesEvery30Minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Every 30 Minutes'**
+  String get clockChimesEvery30Minutes;
+
+  /// No description provided for @clockChimesEvery15Minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Every 15 Minutes'**
+  String get clockChimesEvery15Minutes;
+
+  /// No description provided for @clockChimesSound.
+  ///
+  /// In en, this message translates to:
+  /// **'Sounds'**
+  String get clockChimesSound;
+
+  /// No description provided for @clockChimesBells.
+  ///
+  /// In en, this message translates to:
+  /// **'Bells'**
+  String get clockChimesBells;
+
+  /// No description provided for @clockChimesBirds.
+  ///
+  /// In en, this message translates to:
+  /// **'Birds'**
+  String get clockChimesBirds;
+
+  /// No description provided for @clockTapticTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Taptic Time'**
+  String get clockTapticTime;
+
+  /// No description provided for @clockTapticTimeStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Taptic Time Style'**
+  String get clockTapticTimeStyle;
+
+  /// No description provided for @clockTapticTimeDigits.
+  ///
+  /// In en, this message translates to:
+  /// **'Digits'**
+  String get clockTapticTimeDigits;
+
+  /// No description provided for @clockTapticTimeTerse.
+  ///
+  /// In en, this message translates to:
+  /// **'Terse'**
+  String get clockTapticTimeTerse;
+
+  /// No description provided for @clockTapticTimeMorse.
+  ///
+  /// In en, this message translates to:
+  /// **'Morse Code'**
+  String get clockTapticTimeMorse;
+
+  /// No description provided for @clockTapticTimeSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Taptic Time Speed'**
+  String get clockTapticTimeSpeed;
+
+  /// No description provided for @clockAndroidSyncSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Android Clock Sync'**
+  String get clockAndroidSyncSection;
+
+  /// No description provided for @soundsHapticsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sounds & Haptics'**
+  String get soundsHapticsTitle;
+
+  /// No description provided for @soundsHapticsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Haptics'**
+  String get soundsHapticsSection;
+
+  /// No description provided for @soundsProminentHaptic.
+  ///
+  /// In en, this message translates to:
+  /// **'Prominent Haptic'**
+  String get soundsProminentHaptic;
+
+  /// No description provided for @soundsHapticsFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Crown Haptics gives tactile feedback when you rotate the Digital Crown. Prominent Haptic pre-announces common alerts.'**
+  String get soundsHapticsFooter;
+
+  /// No description provided for @soundsGesturesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Gestures & Alerts'**
+  String get soundsGesturesSection;
+
+  /// No description provided for @soundsAudioControlTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Controlled on Apple Watch'**
+  String get soundsAudioControlTitle;
+
+  /// No description provided for @soundsAudioControlNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Silent Mode, Alert Volume, and Haptic Alert Strength are controlled directly on your Apple Watch. watchOS manages live audio levels over Apple\'s separate NanoAudioControl protocol rather than preference sync.'**
+  String get soundsAudioControlNotice;
+
+  /// No description provided for @gesturesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gestures'**
+  String get gesturesTitle;
+
+  /// No description provided for @gesturesHandSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand Gestures'**
+  String get gesturesHandSection;
+
+  /// No description provided for @gesturesAllHandGestures.
+  ///
+  /// In en, this message translates to:
+  /// **'All Hand Gestures'**
+  String get gesturesAllHandGestures;
+
+  /// No description provided for @gesturesHandFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable one-handed watchOS gestures such as Double Tap and Wrist Flick.'**
+  String get gesturesHandFooter;
+
+  /// No description provided for @gesturesDoubleTapPlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback'**
+  String get gesturesDoubleTapPlayback;
+
+  /// No description provided for @gesturesDoubleTapPlayPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Play / Pause'**
+  String get gesturesDoubleTapPlayPause;
+
+  /// No description provided for @gesturesDoubleTapSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get gesturesDoubleTapSkip;
+
+  /// No description provided for @gesturesDoubleTapSmartStack.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Stack'**
+  String get gesturesDoubleTapSmartStack;
+
+  /// No description provided for @gesturesDoubleTapAdvance.
+  ///
+  /// In en, this message translates to:
+  /// **'Advance'**
+  String get gesturesDoubleTapAdvance;
+
+  /// No description provided for @gesturesDoubleTapSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get gesturesDoubleTapSelect;
+
+  /// No description provided for @gesturesIgnoreVisionPro.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignore While Wearing Apple Vision Pro'**
+  String get gesturesIgnoreVisionPro;
+
+  /// No description provided for @gesturesDoubleTapFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap your index finger and thumb together twice to control media playback or browse your Smart Stack.'**
+  String get gesturesDoubleTapFooter;
+
+  /// No description provided for @gesturesWristCoverSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrist & Cover'**
+  String get gesturesWristCoverSection;
+
+  /// No description provided for @gesturesWristFlick.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrist Flick'**
+  String get gesturesWristFlick;
+
+  /// No description provided for @gesturesWristCoverFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Flick your wrist away to dismiss alerts and timers, or cover the display with your palm to mute incoming alerts.'**
+  String get gesturesWristCoverFooter;
+
+  /// No description provided for @accessibilityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessibility'**
+  String get accessibilityTitle;
+
+  /// No description provided for @accessibilityVisionSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Vision'**
+  String get accessibilityVisionSection;
+
+  /// No description provided for @accessibilityZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom'**
+  String get accessibilityZoom;
+
+  /// No description provided for @accessibilityGrayscale.
+  ///
+  /// In en, this message translates to:
+  /// **'Grayscale'**
+  String get accessibilityGrayscale;
+
+  /// No description provided for @accessibilityReduceTransparency.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce Transparency'**
+  String get accessibilityReduceTransparency;
+
+  /// No description provided for @accessibilityIncreaseContrast.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase Contrast'**
+  String get accessibilityIncreaseContrast;
+
+  /// No description provided for @accessibilityOnOffLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'On/Off Labels'**
+  String get accessibilityOnOffLabels;
+
+  /// No description provided for @accessibilityButtonShapes.
+  ///
+  /// In en, this message translates to:
+  /// **'Button Shapes'**
+  String get accessibilityButtonShapes;
+
+  /// No description provided for @accessibilityMinimumBrightness.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum Brightness'**
+  String get accessibilityMinimumBrightness;
+
+  /// No description provided for @accessibilityVisionFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum Brightness raises the dimmest display floor so text remains easier to read in dark environments.'**
+  String get accessibilityVisionFooter;
+
+  /// No description provided for @accessibilityMotionSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Motion'**
+  String get accessibilityMotionSection;
+
+  /// No description provided for @accessibilityReduceMotion.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce Motion'**
+  String get accessibilityReduceMotion;
+
+  /// No description provided for @accessibilityAutoplayMessageEffects.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-Play Message Effects'**
+  String get accessibilityAutoplayMessageEffects;
+
+  /// No description provided for @accessibilityMotionFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce Motion limits user interface animations, including icon parallax and app transitions.'**
+  String get accessibilityMotionFooter;
+
+  /// No description provided for @accessibilityHearingSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Hearing'**
+  String get accessibilityHearingSection;
+
+  /// No description provided for @accessibilityMonoAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Mono Audio'**
+  String get accessibilityMonoAudio;
+
+  /// No description provided for @accessibilityAudioBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio Balance'**
+  String get accessibilityAudioBalance;
+
+  /// No description provided for @accessibilityAudioBalanceLeftShort.
+  ///
+  /// In en, this message translates to:
+  /// **'L'**
+  String get accessibilityAudioBalanceLeftShort;
+
+  /// No description provided for @accessibilityAudioBalanceRightShort.
+  ///
+  /// In en, this message translates to:
+  /// **'R'**
+  String get accessibilityAudioBalanceRightShort;
+
+  /// No description provided for @accessibilityAudioBalanceCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Center'**
+  String get accessibilityAudioBalanceCenter;
+
+  /// No description provided for @accessibilityAudioBalanceLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left {percent}%'**
+  String accessibilityAudioBalanceLeft(int percent);
+
+  /// No description provided for @accessibilityAudioBalanceRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right {percent}%'**
+  String accessibilityAudioBalanceRight(int percent);
+
+  /// No description provided for @accessibilityAudioBalanceFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Combine left and right audio channels with Mono Audio, or adjust the stereo volume balance between left and right channels.'**
+  String get accessibilityAudioBalanceFooter;
+
+  /// No description provided for @accessibilityMotorSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Motor'**
+  String get accessibilityMotorSection;
+
+  /// No description provided for @accessibilityAssistiveTouch.
+  ///
+  /// In en, this message translates to:
+  /// **'AssistiveTouch'**
+  String get accessibilityAssistiveTouch;
+
+  /// No description provided for @accessibilityQuickActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Actions'**
+  String get accessibilityQuickActions;
+
+  /// No description provided for @accessibilityQuickActionsWhenAssistiveTouch.
+  ///
+  /// In en, this message translates to:
+  /// **'When AssistiveTouch Is On'**
+  String get accessibilityQuickActionsWhenAssistiveTouch;
+
+  /// No description provided for @accessibilityQuickActionsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get accessibilityQuickActionsOn;
+
+  /// No description provided for @accessibilityQuickActionsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get accessibilityQuickActionsOff;
+
+  /// No description provided for @accessibilityMotorFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Use AssistiveTouch and Quick Actions to navigate Apple Watch and respond to alerts without touching the display.'**
+  String get accessibilityMotorFooter;
+
+  /// No description provided for @privacySensorsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & Sensors'**
+  String get privacySensorsTitle;
+
+  /// No description provided for @privacyHeartSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Heart & Notifications'**
+  String get privacyHeartSection;
+
+  /// No description provided for @privacyHighHrThreshold.
+  ///
+  /// In en, this message translates to:
+  /// **'High Heart Rate Threshold'**
+  String get privacyHighHrThreshold;
+
+  /// No description provided for @privacyLowHrThreshold.
+  ///
+  /// In en, this message translates to:
+  /// **'Low Heart Rate Threshold'**
+  String get privacyLowHrThreshold;
+
+  /// No description provided for @privacyHrBpmValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{bpm} BPM'**
+  String privacyHrBpmValue(int bpm);
+
+  /// No description provided for @privacyIrregularRhythmNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Irregular Rhythm Notifications'**
+  String get privacyIrregularRhythmNotifications;
+
+  /// No description provided for @privacyCardioFitnessNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Cardio Fitness Notifications'**
+  String get privacyCardioFitnessNotifications;
+
+  /// No description provided for @privacyHeartFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Apple Watch can alert you when your heart rate stays above or below a selected threshold while inactive, or when irregular rhythms or low cardio fitness are detected.'**
+  String get privacyHeartFooter;
+
+  /// No description provided for @privacyHealthSensorsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Health & Fitness Sensors'**
+  String get privacyHealthSensorsSection;
+
+  /// No description provided for @privacyFitnessTracking.
+  ///
+  /// In en, this message translates to:
+  /// **'Fitness Tracking'**
+  String get privacyFitnessTracking;
+
+  /// No description provided for @privacyTimeInDaylight.
+  ///
+  /// In en, this message translates to:
+  /// **'Time in Daylight'**
+  String get privacyTimeInDaylight;
+
+  /// No description provided for @privacyHealthSensorsFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensors measure body motion, respiratory rate during sleep, and ambient daylight exposure to populate Health and Activity metrics.'**
+  String get privacyHealthSensorsFooter;
+
+  /// No description provided for @privacyBloodOxygenMeasurements.
+  ///
+  /// In en, this message translates to:
+  /// **'Blood Oxygen Measurements'**
+  String get privacyBloodOxygenMeasurements;
+
+  /// No description provided for @privacyBloodOxygenInSleep.
+  ///
+  /// In en, this message translates to:
+  /// **'In Sleep Focus'**
+  String get privacyBloodOxygenInSleep;
+
+  /// No description provided for @privacyBloodOxygenInTheater.
+  ///
+  /// In en, this message translates to:
+  /// **'In Theater Mode'**
+  String get privacyBloodOxygenInTheater;
+
+  /// No description provided for @privacyBloodOxygenFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow background Blood Oxygen measurements during Sleep Focus or Theater Mode. The bright red sensor light may be visible in dark rooms.'**
+  String get privacyBloodOxygenFooter;
+
+  /// No description provided for @privacyLockScreenSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock Screen Privacy'**
+  String get privacyLockScreenSection;
+
+  /// No description provided for @privacyShowComplicationsWhenLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Complication Data When Locked'**
+  String get privacyShowComplicationsWhenLocked;
+
+  /// No description provided for @privacyShowComplicationsLockedFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'When off, personal data inside watch face complications is hidden whenever Apple Watch is locked.'**
+  String get privacyShowComplicationsLockedFooter;
+
+  /// No description provided for @updateTermsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms and Conditions'**
+  String get updateTermsTitle;
+
+  /// No description provided for @updateReadTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Read Terms and Conditions'**
+  String get updateReadTerms;
+
+  /// No description provided for @updateTermsAgree.
+  ///
+  /// In en, this message translates to:
+  /// **'Agree'**
+  String get updateTermsAgree;
+
+  /// No description provided for @updateTermsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the update agreement. Refresh status and try again.'**
+  String get updateTermsLoadFailed;
+
+  /// No description provided for @updateTermsReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Review and accept Apple’s update agreement below before downloading.'**
+  String get updateTermsReady;
+
+  /// No description provided for @updateTermsLegacyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'watchOS 5 does not have an on-watch Software Update menu. Waiting for Apple’s update agreement to load here — check your Internet connection and tap Refresh Status to retry.'**
+  String get updateTermsLegacyUnavailable;
+
+  /// No description provided for @pingWatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ping Apple Watch'**
+  String get pingWatchTitle;
+
+  /// No description provided for @pingWatchQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Ping sent to Apple Watch.'**
+  String get pingWatchQueued;
+
+  /// No description provided for @pingWatchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not ping Apple Watch.'**
+  String get pingWatchFailed;
+
+  /// No description provided for @restartWatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart Apple Watch'**
+  String get restartWatchTitle;
+
+  /// No description provided for @restartWatchConfirmDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'This performs an ordinary restart of your Apple Watch and does not erase any data. Only one restart can be requested per connection session, and it is unavailable while editing watch faces.'**
+  String get restartWatchConfirmDetail;
+
+  /// No description provided for @restartWatchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart'**
+  String get restartWatchAction;
+
+  /// No description provided for @restartWatchQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart requested. Your Apple Watch will reboot shortly.'**
+  String get restartWatchQueued;
+
+  /// No description provided for @restartWatchRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart request rejected. Wait for watch face edits to finish or reconnect.'**
+  String get restartWatchRejected;
+
+  /// No description provided for @restartWatchUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart is unavailable right now.'**
+  String get restartWatchUnavailable;
+
+  /// No description provided for @sysdiagnoseSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch Sysdiagnose'**
+  String get sysdiagnoseSectionTitle;
+
+  /// No description provided for @sysdiagnoseListArchives.
+  ///
+  /// In en, this message translates to:
+  /// **'List Watch Sysdiagnose Archives'**
+  String get sysdiagnoseListArchives;
+
+  /// No description provided for @sysdiagnoseCollect.
+  ///
+  /// In en, this message translates to:
+  /// **'Collect Watch Sysdiagnose'**
+  String get sysdiagnoseCollect;
+
+  /// No description provided for @sysdiagnoseCollectConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collect Watch Sysdiagnose?'**
+  String get sysdiagnoseCollectConfirmTitle;
+
+  /// No description provided for @sysdiagnoseCollectConfirmDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'This starts a non-destructive diagnostic capture on your Apple Watch. It takes several minutes and does not erase any data.'**
+  String get sysdiagnoseCollectConfirmDetail;
+
+  /// No description provided for @sysdiagnoseCollectAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Collect'**
+  String get sysdiagnoseCollectAction;
+
+  /// No description provided for @sysdiagnoseRequestQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Request queued. Waiting for Watch reply.'**
+  String get sysdiagnoseRequestQueued;
+
+  /// No description provided for @sysdiagnoseRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysdiagnose request could not be sent.'**
+  String get sysdiagnoseRequestFailed;
+
+  /// No description provided for @sysdiagnoseArchivesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No sysdiagnose archives on Apple Watch} one{1 archive on Apple Watch} other{{count} archives on Apple Watch}}'**
+  String sysdiagnoseArchivesCount(int count);
+
+  /// No description provided for @clockNewAlarm.
+  ///
+  /// In en, this message translates to:
+  /// **'New Watch Alarm'**
+  String get clockNewAlarm;
+
+  /// No description provided for @clockEditAlarm.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Watch Alarm'**
+  String get clockEditAlarm;
+
+  /// No description provided for @clockAlarmEditAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get clockAlarmEditAction;
+
+  /// No description provided for @clockAlarmDeleteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get clockAlarmDeleteAction;
+
+  /// No description provided for @clockAlarmSaveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get clockAlarmSaveAction;
+
+  /// No description provided for @clockRepeatNever.
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get clockRepeatNever;
+
+  /// No description provided for @clockRepeatEveryDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Every day'**
+  String get clockRepeatEveryDay;
+
+  /// No description provided for @clockRepeatWeekdays.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekdays'**
+  String get clockRepeatWeekdays;
+
+  /// No description provided for @clockRepeatWeekends.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekends'**
+  String get clockRepeatWeekends;
+
+  /// No description provided for @weekdayMonShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Mon'**
+  String get weekdayMonShort;
+
+  /// No description provided for @weekdayTueShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Tue'**
+  String get weekdayTueShort;
+
+  /// No description provided for @weekdayWedShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Wed'**
+  String get weekdayWedShort;
+
+  /// No description provided for @weekdayThuShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Thu'**
+  String get weekdayThuShort;
+
+  /// No description provided for @weekdayFriShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Fri'**
+  String get weekdayFriShort;
+
+  /// No description provided for @weekdaySatShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Sat'**
+  String get weekdaySatShort;
+
+  /// No description provided for @weekdaySunShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Sun'**
+  String get weekdaySunShort;
+
+  /// No description provided for @clockAppUnavailableDirectOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Android Clock mirroring requires AOSP Clock. Direct Watch alarms and timers work without it.'**
+  String get clockAppUnavailableDirectOk;
+
+  /// No description provided for @clockRootRequiredDirectOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Android Clock mirroring requires a rooted Bridge connection. Direct Watch alarms and timers work without root.'**
+  String get clockRootRequiredDirectOk;
+
+  /// No description provided for @wifiSecurityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get wifiSecurityLabel;
+
+  /// No description provided for @wifiSecurityWpa2.
+  ///
+  /// In en, this message translates to:
+  /// **'WPA2'**
+  String get wifiSecurityWpa2;
+
+  /// No description provided for @wifiSecurityWpa2Wpa3.
+  ///
+  /// In en, this message translates to:
+  /// **'WPA2/3'**
+  String get wifiSecurityWpa2Wpa3;
+
+  /// No description provided for @wifiSecurityWpa3.
+  ///
+  /// In en, this message translates to:
+  /// **'WPA3'**
+  String get wifiSecurityWpa3;
+
+  /// No description provided for @wifiHiddenNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden Network'**
+  String get wifiHiddenNetwork;
+
+  /// No description provided for @healthConnectNewPermissionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'New Health Connect permissions are available to grant.'**
+  String get healthConnectNewPermissionsHint;
 }
 
 class _AppLocalizationsDelegate
@@ -3975,7 +6791,7 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) =>
-      <String>['en'].contains(locale.languageCode);
+      <String>['en', 'ko', 'ru', 'zh'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -3986,6 +6802,12 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   switch (locale.languageCode) {
     case 'en':
       return AppLocalizationsEn();
+    case 'ko':
+      return AppLocalizationsKo();
+    case 'ru':
+      return AppLocalizationsRu();
+    case 'zh':
+      return AppLocalizationsZh();
   }
 
   throw FlutterError(

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import '../services/native_watch_face_archive.dart';
 import '../services/native_face_edit_metadata.dart';
@@ -52,7 +51,7 @@ class NativeFaceAutosaveController extends ChangeNotifier {
       faces.collection.complete &&
       faces.collection.pair == pair &&
       faces.collection.epoch == epoch &&
-      faces.collection.face(face)?.configuration != null &&
+      faces.collection.face(face)?.cachedConfiguration != null &&
       (edit(pair, face) == null || edit(pair, face)!.epoch == epoch);
 
   /// The expected draft prevents an old modal/editor from overwriting newer edits.
@@ -295,6 +294,10 @@ class NativeFaceAutosaveController extends ChangeNotifier {
   Future<bool> _save() {
     final result = Completer<bool>();
     _writes = _writes.then((_) async {
+      if (_disposed) {
+        result.complete(false);
+        return;
+      }
       final snapshot = Map<String, NativeFaceEdit>.of(_edits);
       try {
         await persist(_encoded(snapshot));

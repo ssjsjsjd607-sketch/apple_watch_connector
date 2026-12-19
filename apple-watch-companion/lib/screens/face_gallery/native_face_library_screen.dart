@@ -5,21 +5,30 @@ import '../../controllers/native_face_controller.dart';
 import '../../l10n/strings.dart';
 import '../../models/native_face_collection.dart';
 import '../../services/native_face_options.dart';
+import '../../theme/companion_spacing.dart';
 import '../../theme/ios_colors.dart';
+import '../../widgets/ios_list_section.dart';
 import '../../widgets/ios_list_tile.dart';
+import '../../widgets/ios_nav_bar.dart';
+import '../../widgets/liquid_glass/liquid_glass_surface.dart';
 import '../../widgets/native_face_status.dart';
+import '../../widgets/watch_face_border_frame.dart';
 import 'native_face_preview.dart';
 
-/// My Faces' Edit sheet shares the controller that owns all native writes.
+/// iOS 26.2 "My Faces (N)" modal sheet (`48_my_faces_edit_multi.png`):
+/// `#1C1C1E` sheet surface, top-right solid orange circular `✓` button, red `⊖`
+/// delete triggers, "Current Watch Face" subtitle, and `≡` reorder handles.
 class NativeFaceLibraryScreen extends StatefulWidget {
   final NativeFaceController controller;
   final String Function(NativeWatchFace) faceTitle;
   final void Function(NativeWatchFace) openFace;
+  final String? monogramText;
   const NativeFaceLibraryScreen({
     super.key,
     required this.controller,
     required this.faceTitle,
     required this.openFace,
+    this.monogramText,
   });
 
   @override
@@ -58,8 +67,6 @@ class _NativeFaceLibraryScreenState extends State<NativeFaceLibraryScreen> {
       _pendingEpoch = collection.epoch;
     });
     try {
-      // The controller requires a fresh matching native order after submission.
-      // A local drag is only a pending view; it is never native confirmation.
       await controller.reorder(order);
     } finally {
       if (mounted) setState(() => _pendingOrder = null);
@@ -73,208 +80,294 @@ class _NativeFaceLibraryScreenState extends State<NativeFaceLibraryScreen> {
     if (!controller.canMutate || face == null || original.ordered.length < 2) {
       return;
     }
+    final s = Strings.of(context);
     final accepted = await showCupertinoDialog<bool>(
       context: context,
       builder: (context) => CupertinoAlertDialog(
-        title: Text(Strings.current.nativeFaceDeleteQuestion),
-        content: Text(Strings.current.nativeFaceDeleteDetail),
+        title: Text(s.nativeFaceDeleteQuestion),
+        content: Text(s.nativeFaceDeleteDetail),
         actions: [
           CupertinoDialogAction(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(Strings.current.cancel),
+            child: Text(s.cancel),
           ),
           CupertinoDialogAction(
             isDestructiveAction: true,
             onPressed: () => Navigator.pop(context, true),
-            child: Text(Strings.current.nativeFaceDelete),
+            child: Text(s.nativeFaceDelete),
           ),
         ],
       ),
     );
-    final latest = controller.collection;
-    if (accepted == true &&
-        mounted &&
-        controller.canMutate &&
-        latest.pair == original.pair &&
-        latest.epoch == original.epoch &&
-        latest.face(id)?.configurationJson == face.configurationJson &&
-        latest.ordered.length > 1) {
-      await controller.remove(id);
+    if (!mounted || accepted != true) return;
+    final current = controller.collection;
+    if (!controller.canMutate ||
+        current.pair != original.pair ||
+        current.epoch != original.epoch ||
+        current.face(id) == null ||
+        current.ordered.length < 2) {
+      return;
     }
+    await controller.remove(id);
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: widget.controller,
-    builder: (context, _) {
-      final controller = widget.controller;
-      final collection = controller.collection;
-      // A reconnect/conflict cannot expose a pending order from another pair.
-      final pending = _pendingOrder;
-      final order =
-          pending != null &&
-              collection.pair == _pendingPair &&
-              collection.epoch == _pendingEpoch &&
-              pending.toSet().containsAll(collection.displayOrder) &&
-              pending.length == collection.displayOrder.length
-          ? pending
-          : collection.displayOrder;
-      final canMutate = controller.canMutate && pending == null;
-      final status = nativeFaceStatus(
-        controller.result,
-        refresh: controller.lastOperationWasRefresh,
-      );
-      return CupertinoPageScaffold(
-        backgroundColor: IosColors.systemBackground,
-        navigationBar: CupertinoNavigationBar(
-          automaticallyImplyLeading: false,
-          middle: Text(Strings.current.myFaces),
-          trailing: CupertinoButton(
-            padding: EdgeInsets.zero,
-            onPressed: () => Navigator.pop(context),
-            child: Text(Strings.current.nativeFaceLibraryDone),
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final s = Strings.of(context);
+        final controller = widget.controller;
+        final collection = controller.collection;
+        final pending = _pendingOrder;
+        final order =
+            pending != null &&
+                collection.pair == _pendingPair &&
+                collection.epoch == _pendingEpoch &&
+                pending.toSet().containsAll(collection.displayOrder) &&
+                pending.length == collection.displayOrder.length
+            ? pending
+            : collection.displayOrder;
+        final canMutate = controller.canMutate && pending == null;
+        final status = nativeFaceStatus(
+          controller.result,
+          refresh: controller.lastOperationWasRefresh,
+        );
+        final sheetTitle = order.isNotEmpty
+            ? s.myFacesCount(order.length)
+            : s.myFaces;
+        return CupertinoPageScaffold(
+          backgroundColor: IosColors.modalSheetBackground,
+          navigationBar: iosNavigationBar(
+            automaticallyImplyLeading: false,
+            backgroundColor: IosColors.modalSheetBackground,
+            title: sheetTitle,
+            trailing: LiquidGlassConfirmButton(
+              semanticLabel: s.nativeFaceLibraryDone,
+              onPressed: () => Navigator.pop(context),
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: CustomScrollView(
-            slivers: [
-              if (!collection.known || !collection.complete)
-                SliverToBoxAdapter(
-                  child: IosListTile(
-                    title: collection.known
-                        ? Strings.current.partialCollectionReceived
-                        : Strings.current.collectionNotReceivedYet,
-                  ),
-                ),
-              SliverReorderableList(
-                itemCount: order.length,
-                onReorderStart: (_) =>
-                    _dragBaseline = canMutate ? collection : null,
-                onReorderItem: _reorder,
-                proxyDecorator: (child, _, _) => child,
-                itemBuilder: (context, index) {
-                  final id = order[index];
-                  final face = collection.face(id);
-                  final title = face == null
-                      ? Strings.current.face((index + 1).toString())
-                      : widget.faceTitle(face);
-                  final template = face == null
-                      ? null
-                      : NativeFaceOptions.profile(face);
-                  return Container(
-                    key: ValueKey(id),
-                    decoration: const BoxDecoration(
-                      color: IosColors.secondaryGroupedBackground,
-                      border: Border(
-                        bottom: BorderSide(
-                          color: IosColors.separator,
-                          width: .5,
-                        ),
-                      ),
-                    ),
-                    child: Row(
+          child: SafeArea(
+            child: CustomScrollView(
+              slivers: [
+                const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                if (!collection.known || !collection.complete)
+                  SliverToBoxAdapter(
+                    child: IosListSection(
+                      backgroundColor: IosColors.elevatedBackground,
                       children: [
-                        CupertinoButton(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          onPressed:
-                              canMutate && face != null && order.length > 1
-                              ? () => _delete(id)
-                              : null,
-                          child: Semantics(
-                            label:
-                                '${Strings.current.nativeFaceDelete}: $title',
-                            child: const Icon(
-                              CupertinoIcons.minus_circle_fill,
-                              color: IosColors.systemRed,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: IosListTile(
-                            title: title,
-                            leading: template == null
-                                ? const Icon(CupertinoIcons.clock)
-                                : NativeFacePreview(
-                                    template: template,
-                                    configuration: face!.configuration,
-                                    fallbackToDefault: false,
-                                  ),
-                            subtitle: id == collection.selected
-                                ? Strings.current.selectedOnWatch
-                                : null,
-                            onTap: face != null && pending == null
-                                ? () => widget.openFace(face)
-                                : null,
-                          ),
-                        ),
-                        ReorderableDragStartListener(
-                          index: index,
-                          enabled: canMutate,
-                          child: Semantics(
-                            enabled: canMutate,
-                            label: Strings.current.nativeFaceLibraryReorder(
-                              title,
-                            ),
-                            customSemanticsActions: {
-                              if (canMutate && index > 0)
-                                CustomSemanticsAction(
-                                  label: Strings.current.nativeFaceMoveEarlier,
-                                ): () {
-                                  _dragBaseline = collection;
-                                  _reorder(index, index - 1);
-                                },
-                              if (canMutate && index < order.length - 1)
-                                CustomSemanticsAction(
-                                  label: Strings.current.nativeFaceMoveLater,
-                                ): () {
-                                  _dragBaseline = collection;
-                                  _reorder(index, index + 1);
-                                },
-                            },
-                            child: const ExcludeSemantics(
-                              child: SizedBox(
-                                width: 48,
-                                height: 48,
-                                child: Icon(
-                                  CupertinoIcons.line_horizontal_3,
-                                  color: IosColors.secondaryLabel,
-                                ),
-                              ),
-                            ),
-                          ),
+                        IosListTile(
+                          title: collection.known
+                              ? s.partialCollectionReceived
+                              : s.collectionNotReceivedYet,
+                          showChevron: false,
                         ),
                       ],
                     ),
-                  );
-                },
-              ),
-              if (status.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      status,
-                      style: const TextStyle(
-                        color: IosColors.secondaryLabel,
-                        fontSize: 13,
+                  ),
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: CompanionSpacing.pageInset,
+                  ),
+                  sliver: SliverReorderableList(
+                    itemCount: order.length,
+                    onReorderStart: (_) =>
+                        _dragBaseline = canMutate ? collection : null,
+                    onReorderItem: _reorder,
+                    proxyDecorator: (child, _, animation) => AnimatedBuilder(
+                      animation: animation,
+                      builder: (context, child) => DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            CompanionSpacing.cardRadius,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: CupertinoColors.black.withValues(
+                                alpha: 0.48,
+                              ),
+                              blurRadius: 18,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: child,
+                      ),
+                      child: child,
+                    ),
+                    itemBuilder: (context, index) {
+                      final id = order[index];
+                      final face = collection.face(id);
+                      final title = face == null
+                          ? s.face((index + 1).toString())
+                          : widget.faceTitle(face);
+                      final template = face == null
+                          ? null
+                          : NativeFaceOptions.profile(face);
+                      final canDelete =
+                          canMutate && face != null && order.length > 1;
+                      final isFirst = index == 0;
+                      final isLast = index == order.length - 1;
+                      final radius = BorderRadius.vertical(
+                        top: isFirst
+                            ? const Radius.circular(CompanionSpacing.cardRadius)
+                            : Radius.zero,
+                        bottom: isLast
+                            ? const Radius.circular(CompanionSpacing.cardRadius)
+                            : Radius.zero,
+                      );
+                      return ClipRRect(
+                        key: ValueKey(id),
+                        borderRadius: radius,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: IosColors.elevatedBackground,
+                            border: isLast
+                                ? null
+                                : const Border(
+                                    bottom: BorderSide(
+                                      color: IosColors.separator,
+                                      width: 0.5,
+                                    ),
+                                  ),
+                          ),
+                          child: Row(
+                            children: [
+                              CupertinoButton(
+                                padding: const EdgeInsets.only(
+                                  left: 14,
+                                  right: 4,
+                                ),
+                                minimumSize: const Size(44, 44),
+                                onPressed: canDelete ? () => _delete(id) : null,
+                                child: Semantics(
+                                  label: '${s.nativeFaceDelete}: $title',
+                                  child: Icon(
+                                    CupertinoIcons.minus_circle_fill,
+                                    size: 22,
+                                    color: canDelete
+                                        ? IosColors.systemRed
+                                        : IosColors.systemRed.withValues(
+                                            alpha: 0.3,
+                                          ),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: IosListTile(
+                                  title: title,
+                                  showChevron: false,
+                                  leading: WatchFaceBorderFrame(
+                                    outerWidth: 62,
+                                    child: template == null
+                                        ? const ColoredBox(
+                                            color: CupertinoColors.black,
+                                            child: Center(
+                                              child: Icon(
+                                                CupertinoIcons.clock,
+                                                size: 18,
+                                                color: IosColors.secondaryLabel,
+                                              ),
+                                            ),
+                                          )
+                                        : NativeFacePreview(
+                                            template: template,
+                                            width: WatchFaceBorderFrame
+                                                .innerWidthFor(62),
+                                            configuration:
+                                                face!.cachedConfiguration,
+                                            configurationKey:
+                                                face.cachedConfigurationKey,
+                                            fallbackToDefault: false,
+                                            clipRounded: false,
+                                            monogramText: widget.monogramText,
+                                            complicationCatalog: collection
+                                                .cachedComplicationCatalog,
+                                          ),
+                                  ),
+                                  subtitle: id == collection.selected
+                                      ? s.currentFaceBadge
+                                      : null,
+                                  onTap: face != null && pending == null
+                                      ? () => widget.openFace(face)
+                                      : null,
+                                ),
+                              ),
+                              ReorderableDragStartListener(
+                                index: index,
+                                enabled: canMutate,
+                                child: Semantics(
+                                  enabled: canMutate,
+                                  label: s.nativeFaceLibraryReorder(title),
+                                  customSemanticsActions: {
+                                    if (canMutate && index > 0)
+                                      CustomSemanticsAction(
+                                        label: s.nativeFaceMoveEarlier,
+                                      ): () {
+                                        _dragBaseline = collection;
+                                        _reorder(index, index - 1);
+                                      },
+                                    if (canMutate && index < order.length - 1)
+                                      CustomSemanticsAction(
+                                        label: s.nativeFaceMoveLater,
+                                      ): () {
+                                        _dragBaseline = collection;
+                                        _reorder(index, index + 1);
+                                      },
+                                  },
+                                  child: ExcludeSemantics(
+                                    child: SizedBox(
+                                      width: 44,
+                                      height: 52,
+                                      child: Icon(
+                                        CupertinoIcons.line_horizontal_3,
+                                        size: 20,
+                                        color: canMutate
+                                            ? IosColors.secondaryLabel
+                                            : IosColors.systemGray2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                if (status.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 14, 24, 4),
+                      child: Text(
+                        status,
+                        style: const TextStyle(
+                          color: IosColors.secondaryLabel,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: CupertinoButton(
+                      onPressed: collection.connected && !controller.busy
+                          ? controller.refresh
+                          : null,
+                      child: controller.busy
+                          ? const CupertinoActivityIndicator()
+                          : Text(s.refreshFromWatch),
+                    ),
+                  ),
                 ),
-              SliverToBoxAdapter(
-                child: CupertinoButton(
-                  onPressed: collection.connected && !controller.busy
-                      ? controller.refresh
-                      : null,
-                  child: controller.busy
-                      ? const CupertinoActivityIndicator()
-                      : Text(Strings.current.refreshFromWatch),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      );
-    },
-  );
+        );
+      },
+    );
+  }
 }

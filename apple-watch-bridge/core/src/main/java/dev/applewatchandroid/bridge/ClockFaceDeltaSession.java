@@ -12,6 +12,9 @@ final class ClockFaceDeltaSession implements AutoCloseable {
     final UUID pair, epoch, watchPeer;
     final String session;
     private final ClockFaceDeltaPlan plan;
+    private final boolean fastStructural;
+    private final List<String> expectedOrder;
+    private final String expectedSelected;
     private Stage stage = Stage.START_READY;
     private UUID pendingIdentifier;
     private UUID phonePeer, phoneGeneration;
@@ -19,6 +22,7 @@ final class ClockFaceDeltaSession implements AutoCloseable {
     private int batchIndex;
     private long deadline, lastNow, endUnixMs;
     private boolean packetPrepared;
+    private boolean readbackReserved;
     private boolean closed;
 
     ClockFaceDeltaSession(UUID pair, UUID epoch, UUID watchPeer, String session, ClockFaceDeltaPlan plan, long elapsedMs) {
@@ -26,13 +30,30 @@ final class ClockFaceDeltaSession implements AutoCloseable {
                 || elapsedMs > Long.MAX_VALUE - 1800000L
                 || session == null || !session.matches("P[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}")) throw invalid();
         this.pair = pair; this.epoch = epoch; this.watchPeer = watchPeer; this.session = session; this.plan = plan;
+        this.fastStructural = plan.fastStructuralCommit();
+        this.expectedOrder = plan.expectedOrder();
+        this.expectedSelected = plan.expectedSelected();
         lastNow = elapsedMs; deadline = elapsedMs + plan.writeTimeoutMs();
     }
 
     Stage stage() { return stage; }
     String face() { return plan.face; }
     ClockFaceDeltaPlan.Kind kind() { return plan.kind; }
+    boolean fastStructuralCommit() { return fastStructural; }
+    List<String> expectedOrder() { return expectedOrder; }
+    String expectedSelected() { return expectedSelected; }
+    long endUnixMs() { return endUnixMs; }
     boolean terminal() { return stage == Stage.APPLIED || stage == Stage.REJECTED || stage == Stage.UNKNOWN; }
+
+    boolean canReserveReadback(long elapsedMs) {
+        tick(elapsedMs);
+        return !closed && stage == Stage.READBACK_WAIT && !readbackReserved;
+    }
+
+    void markReadbackReserved() {
+        if (closed || stage != Stage.READBACK_WAIT || readbackReserved) throw invalid();
+        readbackReserved = true;
+    }
 
     byte[] prepare(byte[] header, long elapsedMs) {
         tick(elapsedMs);
@@ -83,10 +104,16 @@ final class ClockFaceDeltaSession implements AutoCloseable {
             } else if (stage == Stage.START_WAIT) stage = Stage.BATCH_READY;
             else if (stage == Stage.BATCH_WAIT) stage = ++batchIndex < plan.batchCount() ? Stage.BATCH_READY : Stage.END_READY;
             else {
-                long readbackTimeout = Math.max(READBACK_TIMEOUT_MS, plan.writeTimeoutMs());
-                if (unixMs <= ClockFaceSyncHeaderCodec.APPLE_EPOCH_MS || elapsedMs > Long.MAX_VALUE - readbackTimeout) throw invalid();
-                endUnixMs = unixMs; deadline = elapsedMs + readbackTimeout;
-                stage = Stage.READBACK_WAIT;
+                if (unixMs <= ClockFaceSyncHeaderCodec.APPLE_EPOCH_MS) throw invalid();
+                endUnixMs = unixMs;
+                if (fastStructural) {
+                    stage = Stage.APPLIED;
+                } else {
+                    long readbackTimeout = Math.max(READBACK_TIMEOUT_MS, plan.writeTimeoutMs());
+                    if (elapsedMs > Long.MAX_VALUE - readbackTimeout) throw invalid();
+                    deadline = elapsedMs + readbackTimeout;
+                    stage = Stage.READBACK_WAIT;
+                }
             }
         } catch (IllegalArgumentException malformed) { stage = Stage.UNKNOWN; pendingIdentifier = null; }
         if (terminal()) plan.close();

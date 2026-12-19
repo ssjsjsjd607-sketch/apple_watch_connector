@@ -58,6 +58,8 @@ final class OrdinaryClassDSession implements AutoCloseable {
     private OrdinaryIkeSaInit.ResponderState saResponder;
     private OrdinaryIkeSaInit.Response saResponse;
     private IkeV2SessionCrypto.IkeSaKeys initialKeys;
+    private IkeV2SessionCrypto.IkeSaKeys preEstablishedKeys;
+    private boolean legacyS3;
 
     private OrdinaryIkeIntermediate.InitiatorRequest
             intermediateRequest;
@@ -102,6 +104,15 @@ final class OrdinaryClassDSession implements AutoCloseable {
     private int acknowledgedApplicationServiceId = -1;
     private long lastApplicationServiceSendMillis;
     private int applicationServiceAttempts;
+    private byte[] pendingProxyIpv6;
+    private byte[] savedLegacyS3ProxyIpv6;
+    private int pendingProxyPort;
+    private OrdinaryIkeInformational.ProxyNotifyRequest pendingProxyNotifyRequest;
+    private int acknowledgedProxyNotifyId = -1;
+    private long lastProxyNotifySendMillis;
+    private int proxyNotifyAttempts;
+    private boolean proxyNotifyAcknowledged;
+    private boolean proxyNotifyRetryLimitLogged;
 
     private OrdinaryChildSaCrypto.ChildSaKeys childSaKeys;
     private OrdinaryChildSaCrypto.EspSession espSession;
@@ -151,6 +162,108 @@ final class OrdinaryClassDSession implements AutoCloseable {
                 responderProfile);
     }
 
+    static OrdinaryClassDSession createPreEstablishedLegacyS3(
+            OrdinaryIkeAuth.DataClass dataClass,
+            SecureRandom random,
+            NrLinkBluetoothPrelude.LocalRole localRole,
+            AppleNetworkRelayPairingMaterial localMaterial,
+            OrdinaryIkeAuth.PeerMaterial peerMaterial,
+            byte[] localPrelude,
+            byte[] remotePrelude,
+            OrdinaryIkeAuth.ResponderProfile responderProfile,
+            IkeV2SessionCrypto.IkeSaKeys ikeSaKeys,
+            byte[] initiatorChildSpi,
+            byte[] responderChildSpi,
+            AppleNetworkRelayInnerAddresses addresses,
+            int nextRemoteRequestMessageId) {
+        return createPreEstablishedLegacyS3(
+                dataClass,
+                random,
+                localRole,
+                localMaterial,
+                peerMaterial,
+                localPrelude,
+                remotePrelude,
+                responderProfile,
+                ikeSaKeys,
+                initiatorChildSpi,
+                responderChildSpi,
+                addresses,
+                nextRemoteRequestMessageId,
+                OrdinaryChildSaCrypto.ENCR_AES_GCM_16_IIV);
+    }
+
+    static OrdinaryClassDSession createPreEstablishedLegacyS3(
+            OrdinaryIkeAuth.DataClass dataClass,
+            SecureRandom random,
+            NrLinkBluetoothPrelude.LocalRole localRole,
+            AppleNetworkRelayPairingMaterial localMaterial,
+            OrdinaryIkeAuth.PeerMaterial peerMaterial,
+            byte[] localPrelude,
+            byte[] remotePrelude,
+            OrdinaryIkeAuth.ResponderProfile responderProfile,
+            IkeV2SessionCrypto.IkeSaKeys ikeSaKeys,
+            byte[] initiatorChildSpi,
+            byte[] responderChildSpi,
+            AppleNetworkRelayInnerAddresses addresses,
+            int nextRemoteRequestMessageId,
+            int espEncryptionId) {
+        OrdinaryChildSaCrypto.validateEncryptionId(espEncryptionId);
+        if (ikeSaKeys == null
+                || initiatorChildSpi == null
+                || responderChildSpi == null
+                || addresses == null) {
+            throw new IllegalArgumentException(
+                    "Complete pre-established legacy S3 SA state is required");
+        }
+        return new OrdinaryClassDSession(
+                dataClass,
+                random,
+                localRole,
+                localMaterial,
+                peerMaterial,
+                localPrelude,
+                remotePrelude,
+                responderProfile,
+                ikeSaKeys,
+                initiatorChildSpi,
+                responderChildSpi,
+                addresses,
+                nextRemoteRequestMessageId,
+                espEncryptionId);
+    }
+
+    static OrdinaryClassDSession createPendingLegacyS3(
+            OrdinaryIkeAuth.DataClass dataClass,
+            SecureRandom random,
+            NrLinkBluetoothPrelude.LocalRole localRole,
+            AppleNetworkRelayPairingMaterial localMaterial,
+            OrdinaryIkeAuth.PeerMaterial peerMaterial,
+            byte[] localPrelude,
+            byte[] remotePrelude,
+            OrdinaryIkeAuth.ResponderProfile responderProfile,
+            AppleNetworkRelayInnerAddresses addresses) {
+        if (addresses == null) {
+            throw new IllegalArgumentException(
+                    "Complete legacy S3 addresses are required");
+        }
+        return new OrdinaryClassDSession(
+                dataClass,
+                random,
+                localRole,
+                localMaterial,
+                peerMaterial,
+                localPrelude,
+                remotePrelude,
+                responderProfile,
+                null,
+                null,
+                null,
+                addresses,
+                2,
+                OrdinaryChildSaCrypto.ENCR_AES_GCM_16_IIV);
+    }
+
     private static OrdinaryClassDSession create(
             OrdinaryIkeAuth.DataClass dataClass,
             SecureRandom random,
@@ -169,6 +282,77 @@ final class OrdinaryClassDSession implements AutoCloseable {
                 localPrelude,
                 remotePrelude,
                 responderProfile);
+    }
+
+    private OrdinaryClassDSession(
+            OrdinaryIkeAuth.DataClass dataClass,
+            SecureRandom random,
+            NrLinkBluetoothPrelude.LocalRole localRole,
+            AppleNetworkRelayPairingMaterial localMaterial,
+            OrdinaryIkeAuth.PeerMaterial peerMaterial,
+            byte[] localPrelude,
+            byte[] remotePrelude,
+            OrdinaryIkeAuth.ResponderProfile responderProfile,
+            IkeV2SessionCrypto.IkeSaKeys ikeSaKeys,
+            byte[] initiatorChildSpi,
+            byte[] responderChildSpi,
+            AppleNetworkRelayInnerAddresses addresses,
+            int nextRemoteRequestMessageId,
+            int espEncryptionId) {
+        OrdinaryChildSaCrypto.validateEncryptionId(espEncryptionId);
+        if (dataClass == null
+                || random == null
+                || localRole == null
+                || localMaterial == null
+                || peerMaterial == null
+                || responderProfile == null
+                || addresses == null) {
+            throw new IllegalArgumentException(
+                    "Complete legacy S3 ordinary data-class session material is required");
+        }
+        requirePrelude("local", localPrelude);
+        if (remotePrelude == null) {
+            throw new IllegalArgumentException("remote prelude is required");
+        }
+        NrLinkBluetoothPrelude.Parsed local = NrLinkBluetoothPrelude.parse(localPrelude);
+        NrLinkBluetoothPrelude.Parsed remote = NrLinkBluetoothPrelude.parse(remotePrelude);
+        byte[] localUuid = local.uuid();
+        byte[] remoteUuid = remote.uuid();
+        try {
+            NrLinkBluetoothPrelude.LocalRole elected =
+                    NrLinkBluetoothPrelude.electLocalRole(localUuid, remoteUuid);
+            if (elected != localRole
+                    || local.version != NrLinkBluetoothPrelude.VERSION
+                    || remote.version != NrLinkBluetoothPrelude.VERSION
+                    || local.state.wireValue() < 10
+                    || remote.state.wireValue() < 10) {
+                throw new IllegalArgumentException(
+                        "Legacy S3 prelude pair does not match elected role");
+            }
+        } finally {
+            wipe(localUuid);
+            wipe(remoteUuid);
+        }
+        this.random = random;
+        this.dataClass = dataClass;
+        this.localRole = localRole;
+        this.localMaterial = localMaterial;
+        this.peerMaterial = peerMaterial;
+        this.responderProfile = responderProfile;
+        this.localPrelude = localPrelude.clone();
+        this.remotePrelude = remotePrelude.clone();
+        this.legacyS3 = true;
+        this.preEstablishedKeys = ikeSaKeys;
+        this.remoteClassCUnlocked = true;
+        this.nextLocalRequestMessageId = 0;
+        this.nextRemoteRequestMessageId = nextRemoteRequestMessageId;
+        if (ikeSaKeys != null) {
+            establish(ikeSaKeys, initiatorChildSpi, responderChildSpi, addresses, espEncryptionId);
+            this.phase = Phase.READY;
+        } else {
+            this.authoritativeAddresses = addresses;
+            this.phase = Phase.WAITING_FOR_SA_INIT_REQUEST;
+        }
     }
 
     private OrdinaryClassDSession(
@@ -227,10 +411,7 @@ final class OrdinaryClassDSession implements AutoCloseable {
                     .HAS_COMPLETED_PAIRING)
                     || local.flags != 0
                     || (remote.flags
-                    & ~(NrLinkBluetoothPrelude
-                    .FLAG_COMPANION_APL
-                    | NrLinkBluetoothPrelude
-                    .FLAG_USES_TLS)) != 0
+                    & ~NrLinkBluetoothPrelude.KNOWN_REMOTE_FLAGS) != 0
                     || remote.usesTls()) {
                 throw new IllegalArgumentException(
                         "Prelude pair does not match the "
@@ -456,6 +637,10 @@ final class OrdinaryClassDSession implements AutoCloseable {
 
     Outbound requestIkeDelete() {
         requireReady();
+        if (pendingProxyNotifyRequest != null) {
+            pendingProxyNotifyRequest.destroy();
+            pendingProxyNotifyRequest = null;
+        }
         if (pendingUnlockRequest != null || pendingLinkDirectorRequest != null || pendingApplicationServiceRequest != null
                 || pendingDeleteMessageId >= 0) {
             throw new IllegalStateException("IKE Delete cannot start with another request pending");
@@ -558,6 +743,71 @@ final class OrdinaryClassDSession implements AutoCloseable {
         logLinkDirector("APPLICATION SERVICE DISCOVERY: request sent; attempt=" + applicationServiceAttempts
                 + "; keys/token/identifier logged=false; no snapshot or setup confirmation.");
         return new Outbound(Exchange.INFORMATIONAL, pendingApplicationServiceRequest.packet);
+    }
+
+    void enableProxyAnnouncement(byte[] ipv6Address, int port, java.util.function.Consumer<String> logger) {
+        requireLive();
+        if (ipv6Address == null || ipv6Address.length != 16 || port < 1 || port > 65535) {
+            throw new IllegalArgumentException("Invalid ProxyNotify configuration");
+        }
+        wipe(pendingProxyIpv6);
+        pendingProxyIpv6 = ipv6Address.clone();
+        wipe(savedLegacyS3ProxyIpv6);
+        savedLegacyS3ProxyIpv6 = legacyS3 ? ipv6Address.clone() : null;
+        pendingProxyPort = port;
+        proxyNotifyAcknowledged = false;
+        proxyNotifyAttempts = 0;
+        proxyNotifyRetryLimitLogged = false;
+        if (pendingProxyNotifyRequest != null) {
+            pendingProxyNotifyRequest.destroy();
+            pendingProxyNotifyRequest = null;
+        }
+        if (linkDirectorLogger == null && logger != null) {
+            linkDirectorLogger = logger;
+        }
+    }
+
+    boolean proxyAnnouncementAcknowledged() {
+        return proxyNotifyAcknowledged;
+    }
+
+    Outbound pollProxyNotify(long nowMillis) {
+        requireLive();
+        if (!established() || pendingDeleteMessageId >= 0 || proxyNotifyAcknowledged
+                || pendingUnlockRequest != null || pendingLinkDirectorRequest != null
+                || pendingApplicationServiceRequest != null) {
+            return null;
+        }
+        if (pendingProxyNotifyRequest != null) {
+            if (nowMillis - lastProxyNotifySendMillis < 10_000L) return null;
+            if (proxyNotifyAttempts >= 6) {
+                if (!proxyNotifyRetryLimitLogged) {
+                    proxyNotifyRetryLimitLogged = true;
+                    logLinkDirector("PROXY NOTIFY TX: retry limit on " + dataClass
+                            + "; announcement unconfirmed; IDS retained.");
+                }
+                return null;
+            }
+        } else {
+            if (pendingProxyIpv6 == null) return null;
+            if (nextLocalRequestMessageId < 0) {
+                nextLocalRequestMessageId = localRole == NrLinkBluetoothPrelude.LocalRole.INITIATOR ? 3 : 0;
+            }
+            pendingProxyNotifyRequest = OrdinaryIkeInformational.createProxyNotifyRequest(
+                    random, localRole, activeKeys(), nextLocalRequestMessageId,
+                    pendingProxyIpv6, pendingProxyPort);
+            nextLocalRequestMessageId = incrementMessageId(nextLocalRequestMessageId);
+            wipe(pendingProxyIpv6);
+            pendingProxyIpv6 = null;
+            proxyNotifyAttempts = 0;
+            proxyNotifyRetryLimitLogged = false;
+        }
+        lastProxyNotifySendMillis = nowMillis;
+        proxyNotifyAttempts++;
+        logLinkDirector("PROXY NOTIFY TX: authenticated 0xC60D on " + dataClass
+                + " port=" + pendingProxyNotifyRequest.port + " attempt=" + proxyNotifyAttempts
+                + "; endpoint bytes logged=false.");
+        return new Outbound(Exchange.INFORMATIONAL, pendingProxyNotifyRequest.packet);
     }
 
     private void logLinkDirector(String message) {
@@ -831,19 +1081,43 @@ final class OrdinaryClassDSession implements AutoCloseable {
             logLinkDirector("IKE DELETE ACK: authenticated " + dataClass + " session closure; pairing keys retained.");
             return null;
         }
-        if (dataClass
-                != OrdinaryIkeAuth.DataClass.CLASS_D) {
-            throw new IllegalStateException(
-                    "Class C has no post-connect metadata "
-                            + "INFORMATIONAL in this chain");
+        if (pendingProxyNotifyRequest != null || acknowledgedProxyNotifyId >= 0) {
+            int respId = readInformationalMessageId(packet);
+            if ((packet[19] & IkeV2Codec.IKE_FLAG_RESPONSE) != 0) {
+                if (pendingProxyNotifyRequest != null && respId == pendingProxyNotifyRequest.messageId) {
+                    OrdinaryIkeInformational.authenticatePostConnectResponse(
+                            localRole, activeKeys(), packet, respId);
+                    acknowledgedProxyNotifyId = respId;
+                    proxyNotifyAcknowledged = true;
+                    int ackPort = pendingProxyNotifyRequest.port;
+                    pendingProxyNotifyRequest.destroy();
+                    pendingProxyNotifyRequest = null;
+                    logLinkDirector("PROXY NOTIFY ACK: authenticated " + dataClass
+                            + " IKE receipt for 0xC60D port=" + ackPort + ".");
+                    return null;
+                }
+                if (acknowledgedProxyNotifyId >= 0 && respId == acknowledgedProxyNotifyId) {
+                    OrdinaryIkeInformational.authenticatePostConnectResponse(
+                            localRole, activeKeys(), packet, respId);
+                    return null;
+                }
+            }
         }
         int messageId = readInformationalMessageId(
                 packet);
         boolean response =
                 (packet[19]
                         & IkeV2Codec.IKE_FLAG_RESPONSE) != 0;
+        if (dataClass
+                != OrdinaryIkeAuth.DataClass.CLASS_D
+                && !(legacyS3 && !response)) {
+            throw new IllegalStateException(
+                    "Class C has no post-connect metadata "
+                            + "INFORMATIONAL in this chain");
+        }
 
-        if (localRole
+        if (!legacyS3
+                && localRole
                 == NrLinkBluetoothPrelude.LocalRole.RESPONDER
                 && !response
                 && messageId
@@ -861,7 +1135,8 @@ final class OrdinaryClassDSession implements AutoCloseable {
                     Exchange.INFORMATIONAL,
                     informationalResponse.packet);
         }
-        if (localRole
+        if (!legacyS3
+                && localRole
                 == NrLinkBluetoothPrelude.LocalRole.INITIATOR
                 && response
                 && messageId
@@ -1001,6 +1276,9 @@ final class OrdinaryClassDSession implements AutoCloseable {
     }
 
     private IkeV2SessionCrypto.IkeSaKeys activeKeys() {
+        if (preEstablishedKeys != null) {
+            return preEstablishedKeys;
+        }
         return localRole
                 == NrLinkBluetoothPrelude.LocalRole.INITIATOR
                 ? intermediateInitiatorResult.updatedKeys
@@ -1049,6 +1327,9 @@ final class OrdinaryClassDSession implements AutoCloseable {
     }
 
     private byte[] knownInitiatorSpi() {
+        if (preEstablishedKeys != null) {
+            return preEstablishedKeys.initiatorSpi;
+        }
         if (saInitiator != null) {
             return saInitiator.initiatorSpi;
         }
@@ -1059,6 +1340,9 @@ final class OrdinaryClassDSession implements AutoCloseable {
     }
 
     private byte[] knownResponderSpi() {
+        if (preEstablishedKeys != null) {
+            return preEstablishedKeys.responderSpi;
+        }
         if (saResponse != null) {
             return saResponse.responderSpi;
         }
@@ -1083,16 +1367,134 @@ final class OrdinaryClassDSession implements AutoCloseable {
         return true;
     }
 
+    void replaceLegacyS3Sa(
+            IkeV2SessionCrypto.IkeSaKeys newKeys,
+            byte[] newInitiatorChildSpi,
+            byte[] newResponderChildSpi) {
+        replaceLegacyS3Sa(
+                newKeys,
+                newInitiatorChildSpi,
+                newResponderChildSpi,
+                OrdinaryChildSaCrypto.ENCR_AES_GCM_16_IIV);
+    }
+
+    void replaceLegacyS3Sa(
+            IkeV2SessionCrypto.IkeSaKeys newKeys,
+            byte[] newInitiatorChildSpi,
+            byte[] newResponderChildSpi,
+            int espEncryptionId) {
+        requireLive();
+        if (!legacyS3
+                || newKeys == null
+                || newInitiatorChildSpi == null
+                || newResponderChildSpi == null) {
+            throw new IllegalArgumentException(
+                    "Valid legacy S3 replacement SA state is required");
+        }
+        OrdinaryChildSaCrypto.validateEncryptionId(espEncryptionId);
+        if (espSession != null) {
+            espSession.destroy();
+            espSession = null;
+        }
+        if (childSaKeys != null) {
+            childSaKeys.destroy();
+            childSaKeys = null;
+        }
+        if (lastPostConnectResponse != null) {
+            lastPostConnectResponse.destroy();
+            lastPostConnectResponse = null;
+        }
+        if (pendingLinkDirectorRequest != null) {
+            pendingLinkDirectorRequest.destroy();
+            pendingLinkDirectorRequest = null;
+        }
+        if (pendingApplicationServiceRequest != null) {
+            pendingApplicationServiceRequest.destroy();
+            pendingApplicationServiceRequest = null;
+        }
+        if (pendingUnlockRequest != null) {
+            pendingUnlockRequest.destroy();
+            pendingUnlockRequest = null;
+        }
+        if (pendingProxyNotifyRequest != null) {
+            pendingProxyNotifyRequest.destroy();
+            pendingProxyNotifyRequest = null;
+        }
+        wipe(lastRemotePostConnectRequestPacket);
+        lastRemotePostConnectRequestPacket = null;
+        wipe(lastAcceptedInboundPacket);
+        lastAcceptedInboundPacket = null;
+        wipe(lastCachedResponsePacket);
+        lastCachedResponsePacket = null;
+        lastCachedResponseExchange = null;
+        lastRemotePostConnectMessageId = -1;
+        nextLocalRequestMessageId = 0;
+        nextRemoteRequestMessageId = 2;
+        completedLinkDirectorAnnouncements = 0;
+        acknowledgedLinkDirectorIds[0] = -1;
+        acknowledgedLinkDirectorIds[1] = -1;
+        linkDirectorAttempts = 0;
+        lastLinkDirectorSendMillis = 0;
+        linkDirectorRetryLimitLogged = false;
+        acknowledgedApplicationServiceId = -1;
+        applicationServiceAttempts = 0;
+        lastApplicationServiceSendMillis = 0;
+        pendingDeleteMessageId = -1;
+        if (!proxyNotifyAcknowledged && pendingProxyIpv6 == null && savedLegacyS3ProxyIpv6 != null) {
+            pendingProxyIpv6 = savedLegacyS3ProxyIpv6.clone();
+            proxyNotifyAttempts = 0;
+            lastProxyNotifySendMillis = 0;
+            proxyNotifyRetryLimitLogged = false;
+        }
+        if (preEstablishedKeys != null) {
+            preEstablishedKeys.destroy();
+        }
+        preEstablishedKeys = newKeys;
+        AppleNetworkRelayInnerAddresses addresses = authoritativeAddresses;
+        authoritativeAddresses = null;
+        if (addresses == null) {
+            addresses = copyAddresses(responderProfile.addresses);
+        }
+        boolean established = false;
+        try {
+            establish(newKeys, newInitiatorChildSpi, newResponderChildSpi, addresses, espEncryptionId);
+            established = true;
+        } finally {
+            if (!established && addresses != null) {
+                addresses.destroy();
+            }
+        }
+        phase = Phase.READY;
+        logLinkDirector("LEGACY_S3 SA REPLACED: updated " + dataClass
+                + " active SA & ESP encr=" + espEncryptionId + "; msgId=0/2");
+    }
+
     private void establish(
             IkeV2SessionCrypto.IkeSaKeys updatedKeys,
             byte[] initiatorChildSpi,
             byte[] responderChildSpi,
             AppleNetworkRelayInnerAddresses addresses) {
+        establish(
+                updatedKeys,
+                initiatorChildSpi,
+                responderChildSpi,
+                addresses,
+                OrdinaryChildSaCrypto.ENCR_AES_GCM_16_IIV);
+    }
+
+    private void establish(
+            IkeV2SessionCrypto.IkeSaKeys updatedKeys,
+            byte[] initiatorChildSpi,
+            byte[] responderChildSpi,
+            AppleNetworkRelayInnerAddresses addresses,
+            int espEncryptionId) {
+        OrdinaryChildSaCrypto.validateEncryptionId(espEncryptionId);
         childSaKeys =
                 OrdinaryChildSaCrypto.derive(
                         updatedKeys,
                         initiatorChildSpi,
-                        responderChildSpi);
+                        responderChildSpi,
+                        espEncryptionId);
         espSession =
                 childSaKeys.newSession(
                         localRole);
@@ -1133,6 +1535,9 @@ final class OrdinaryClassDSession implements AutoCloseable {
         }
         if (pendingLinkDirectorRequest != null) pendingLinkDirectorRequest.destroy();
         if (pendingApplicationServiceRequest != null) pendingApplicationServiceRequest.destroy();
+        if (pendingProxyNotifyRequest != null) pendingProxyNotifyRequest.destroy();
+        wipe(pendingProxyIpv6);
+        wipe(savedLegacyS3ProxyIpv6);
         wipe(applicationServiceRequest);
         applicationServiceListener = null;
         linkDirectorLogger = null;
@@ -1150,6 +1555,9 @@ final class OrdinaryClassDSession implements AutoCloseable {
         }
         if (initialKeys != null) {
             initialKeys.destroy();
+        }
+        if (preEstablishedKeys != null) {
+            preEstablishedKeys.destroy();
         }
         if (saInitiator != null) {
             saInitiator.destroy();

@@ -3,7 +3,6 @@ package dev.applewatchandroid.bridge;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 
 /** Watch7,5 23S303 SDStart sets requestSource=4, idsCase=5 and creates a tarball.
  * Only an explicit caller can start collection. No stop/reset/erase requests. */
@@ -14,14 +13,20 @@ final class SysdiagnoseCollection {
     static final int COMPANION_TIMEOUT = 3;
     private boolean requested;
 
+    static boolean isSafeArchiveBasename(String selector) {
+        return selector != null
+                && selector.length() <= 200
+                && selector.matches("sysdiagnose_[A-Za-z0-9._+\\-]{1,180}\\.tar\\.gz")
+                && !selector.contains("..");
+    }
+
     static void requireDiagnosticRequest(int type, byte[] payload) {
         // SDTransfer_Remote only enumerates diagnostic cache entries and selects
         // one whose path contains this diagnostic ID. Accept an archive basename
         // observed on the wire, never an arbitrary path or collection flags.
         if (type == FETCH_ARCHIVE && payload != null && payload.length <= 200) {
             String selector = new String(payload, java.nio.charset.StandardCharsets.US_ASCII);
-            if (selector.matches("sysdiagnose_[A-Za-z0-9._+\\-]{1,180}\\.tar\\.gz")
-                    && !selector.contains("..")) return;
+            if (isSafeArchiveBasename(selector)) return;
         }
         // SDStart/SDWatch_List use bounded UUID correlation strings.
         if (type == COMPANION_TIMEOUT && java.util.Arrays.equals(payload,
@@ -42,10 +47,8 @@ final class SysdiagnoseCollection {
         if (payload == null || payload.length > SysdiagnoseArchiveInventory.MAX_BYTES) {
             throw new IllegalArgumentException("Sysdiagnose status exceeds limit");
         }
-        Path dir = Files.createTempDirectory(parent, "apple-watch-bridge-sysdiagnose-status-",
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-        Path file = Files.createFile(dir.resolve("type-" + type + ".bin"),
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        Path dir = DurableFileIo.createPrivateTempDirectory(parent, "apple-watch-bridge-sysdiagnose-status-");
+        Path file = DurableFileIo.createPrivateFile(dir.resolve("type-" + type + ".bin"));
         Files.write(file, payload);
         return file;
     }

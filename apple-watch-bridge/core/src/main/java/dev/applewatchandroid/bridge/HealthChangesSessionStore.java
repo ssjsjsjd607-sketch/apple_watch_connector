@@ -18,7 +18,8 @@ final class HealthChangesSessionStore {
                  Phase phase, Integer remoteCode, int reportedAnchors) {
         State {
             if(pair==null || local==null || peer==null || local.equals(peer) || identity==null
-                    || identity.version()!=17 || identity.persistent()==null || identity.health()==null
+                    || !HealthSyncStateStore.isSupportedProtocolVersion(identity.version())
+                    || identity.persistent()==null || identity.health()==null
                     || session==null || message==null || message.version()!=4 || message.variant()!=2 || epoch==null
                     || !Double.isFinite(startDate) || startDate<=0 || deadline<=0 || phase==null
                     || reportedAnchors<0 || reportedAnchors>4096
@@ -122,8 +123,8 @@ final class HealthChangesSessionStore {
                 for(byte[] part:new byte[][]{body,digest}) { var buffer=ByteBuffer.wrap(part);while(buffer.hasRemaining())channel.write(buffer); }
                 channel.force(true);
             }
-            Files.move(temporary,directory.resolve(state.pair+".changes"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-            temporary=null;try(var parent=FileChannel.open(directory,StandardOpenOption.READ)) { parent.force(true); }
+            DurableFileIo.atomicMove(temporary,directory.resolve(state.pair+".changes"),true);
+            temporary=null;DurableFileIo.syncDirectory(directory);
         } finally { if(temporary!=null)Files.deleteIfExists(temporary);wipe(body);wipe(digest); }
     }
     private static byte[] sha(byte[] bytes) throws IOException {

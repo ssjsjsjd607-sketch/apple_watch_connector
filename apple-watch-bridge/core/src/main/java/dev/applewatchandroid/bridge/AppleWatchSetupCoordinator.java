@@ -99,6 +99,11 @@ final class AppleWatchSetupCoordinator {
     private boolean pairingSessionCapabilityPresent;
     private Integer compatibilityState;
     private Integer lastSentCompatibilityState;
+    private CompanionProtocolProfile profile = CompanionProtocolProfile.IOS_26_6;
+    void useProfile(CompanionProtocolProfile selected) {
+        if (selected == null || phase != Phase.IDLE) throw new IllegalStateException("Setup profile is frozen");
+        profile = selected;
+    }
 
     private boolean pairingSessionPropertyObserved;
     private boolean pairingSessionIdPresent;
@@ -118,25 +123,33 @@ final class AppleWatchSetupCoordinator {
                 .isNetworkRelayCandidate(
                         identifier,
                         metadata,
-                        NanoRegistryClassDCodec
-                                .IOS_26_6_PHONE_MIN_VERSION,
-                        NanoRegistryClassDCodec
-                                .IOS_26_6_PHONE_MAX_VERSION)) {
+                        profile.minimum, profile.maximum)) {
             throw new IllegalArgumentException(
                     "Unsupported Watch NetworkRelay setup: product="
                             + (metadata == null ? "unknown" : metadata.productType())
                             + ", pairingVersion=" + (metadata == null ? -1 : metadata.pairingVersion)
-                            + ", supportedVersion=" + NanoRegistryClassDCodec.IOS_26_6_PHONE_MIN_VERSION
-                            + ".." + NanoRegistryClassDCodec.IOS_26_6_PHONE_MAX_VERSION);
+                            + ", supportedVersion=" + profile.minimum + ".." + profile.maximum);
         }
         return beginGeneration(newGeneration, new WatchPairingIdentity(metadata), metadata.pairingVersion);
     }
 
     synchronized List<Action> beginRestoredGeneration(long newGeneration, String storedProductType,
             int observedPairingVersion) {
-        NanoRegistryClassDCodec.PairingModeRequest.modernIos26_6(
-                NanoRegistryClassDCodec.COMPATIBILITY_STATE_CHECK, observedPairingVersion);
+        NanoRegistryClassDCodec.PairingModeRequest.forProfile(
+                NanoRegistryClassDCodec.COMPATIBILITY_STATE_CHECK, observedPairingVersion, profile);
         return beginGeneration(newGeneration, new WatchPairingIdentity(storedProductType), observedPairingVersion);
+    }
+
+    synchronized List<Action> beginRestoredLegacyS3Generation(
+            long newGeneration,
+            String storedProductType,
+            int observedPairingVersion) {
+        NanoRegistryClassDCodec.PairingModeRequest.forProfile(
+                NanoRegistryClassDCodec.COMPATIBILITY_STATE_CHECK, observedPairingVersion, profile);
+        WatchPairingIdentity identity = storedProductType != null
+                ? new WatchPairingIdentity(storedProductType)
+                : WatchPairingIdentity.deferredLegacyS3();
+        return beginGeneration(newGeneration, identity, observedPairingVersion);
     }
 
     private List<Action> beginGeneration(long newGeneration, WatchPairingIdentity identity, int pairingVersion) {
@@ -642,11 +655,9 @@ final class AppleWatchSetupCoordinator {
         boolean compatible =
                 idsMaxPairingVersion == null
                         || (idsMaxPairingVersion
-                        >= NanoRegistryClassDCodec
-                        .IOS_26_6_PHONE_MIN_VERSION
+                        >= profile.minimum
                         && idsMaxPairingVersion
-                        <= NanoRegistryClassDCodec
-                        .IOS_26_6_PHONE_MAX_VERSION);
+                        <= profile.maximum);
         if (paired) {
             if (!identityValidated) {
                 return null;
@@ -873,6 +884,19 @@ final class AppleWatchSetupCoordinator {
 
         NanoRegistryClassDCodec.PairingModeRequest
                 pairingModeRequest() {
+            CompanionProtocolProfile profile;
+            if (runtimeWatchPairingVersion == null
+                    || runtimeWatchPairingVersion == 25
+                    || runtimeWatchPairingVersion == 26) {
+                profile = CompanionProtocolProfile.IOS_26_6;
+            } else if (runtimeWatchPairingVersion == 27) {
+                profile = CompanionProtocolProfile.IOS_27_0_1;
+            } else {
+                profile = CompanionProtocolProfile.forPeerMaximum(runtimeWatchPairingVersion);
+            }
+            return pairingModeRequest(profile);
+        }
+        NanoRegistryClassDCodec.PairingModeRequest pairingModeRequest(CompanionProtocolProfile profile) {
             if (type
                     != ActionType
                             .SEND_COMPATIBILITY_STATE
@@ -883,9 +907,9 @@ final class AppleWatchSetupCoordinator {
             }
             return NanoRegistryClassDCodec
                     .PairingModeRequest
-                    .modernIos26_6(
+                    .forProfile(
                             compatibilityState,
-                            runtimeWatchPairingVersion);
+                            runtimeWatchPairingVersion, profile);
         }
     }
 

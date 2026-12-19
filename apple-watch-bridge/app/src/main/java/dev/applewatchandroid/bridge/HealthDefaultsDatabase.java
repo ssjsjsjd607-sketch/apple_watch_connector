@@ -40,7 +40,7 @@ final class HealthDefaultsDatabase {
                   NativeHealthChangesCodec.Node change,Callable<Boolean> stillEligible) throws Exception {
         validateScope(pair,local,peer,identity);
         var plan=NativeHealthReceivePolicy.prepare(change,build,null,entity->null);
-        if(!Boolean.TRUE.equals(change.bool(8)) || plan.outcome()!=NativeHealthReceivePolicy.Outcome.REQUIRES_DATA_TRANSACTION
+        if(!Boolean.TRUE.equals(change.bool(6)) || plan.outcome()!=NativeHealthReceivePolicy.Outcome.REQUIRES_DATA_TRANSACTION
                 || plan.entity()!=NativeHealthReceivePolicy.Entity.DEFAULTS && plan.entity()!=NativeHealthReceivePolicy.Entity.PROTECTED_DEFAULTS)
             throw new IllegalArgumentException("Health defaults mirror requires eligible speculative values");
         synchronized(LOCK) {
@@ -104,7 +104,8 @@ final class HealthDefaultsDatabase {
     }
     Summary visit(UUID pair,UUID local,UUID peer,NativeHealthSyncCodec.Identity identity,String build,Visitor visitor) throws Exception {
         validateScope(pair,local,peer,identity);
-        if(!NativeHealthTypeCatalog.BUILD.equals(build) || visitor==null)throw new IllegalArgumentException("Invalid Health defaults read context");
+        if(!NativeHealthTypeCatalog.isSupportedBuild(build)
+                || visitor==null)throw new IllegalArgumentException("Invalid Health defaults read context");
         synchronized(LOCK) {
             if(!Files.isRegularFile(file.toPath(),LinkOption.NOFOLLOW_LINKS))throw new GeneralSecurityException("Existing Health defaults database unavailable");
             var cipher=keyProvider.keys(true);String scope=scope(cipher,pair,local,peer,identity);
@@ -173,7 +174,8 @@ final class HealthDefaultsDatabase {
         if(stillEligible==null || !Boolean.TRUE.equals(stillEligible.call()))throw new IllegalStateException("Health defaults live context ended");
     }
     private static void validateScope(UUID pair,UUID local,UUID peer,NativeHealthSyncCodec.Identity identity) {
-        if(pair==null || local==null || peer==null || local.equals(peer) || identity==null || identity.version()!=17
+        if(pair==null || local==null || peer==null || local.equals(peer) || identity==null
+                || !HealthSyncStateStore.isSupportedProtocolVersion(identity.version())
                 || identity.persistent()==null || identity.health()==null)throw new IllegalArgumentException("Invalid Health defaults scope");
     }
     private static String scope(HealthObservationCipher cipher,UUID pair,UUID local,UUID peer,NativeHealthSyncCodec.Identity identity) throws Exception {

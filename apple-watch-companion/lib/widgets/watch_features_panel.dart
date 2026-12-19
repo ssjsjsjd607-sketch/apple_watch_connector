@@ -12,7 +12,7 @@ class WatchFeaturesPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = Strings.current;
+    final s = Strings.of(context);
     final features = state.features;
     return IosListSection(
       header: s.backendFeatures,
@@ -23,7 +23,9 @@ class WatchFeaturesPanel extends StatelessWidget {
           s.watchSettings: features.watchSettings,
           s.battery: features.telemetry,
           s.phoneFindFeature: features.phoneFind,
-          s.notifications: features.notifications,
+          s.notifications:
+              features.notifications || features.watchNotifications,
+          s.softwareUpdate: features.softwareUpdates,
           s.activityHealth: features.health,
           s.installedOnAppleWatch: features.appManagement,
           s.wiFi: state.wifiAvailable && features.known,

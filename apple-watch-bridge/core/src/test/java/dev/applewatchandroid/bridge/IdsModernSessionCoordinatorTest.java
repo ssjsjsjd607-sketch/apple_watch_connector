@@ -9,10 +9,11 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.security.SecureRandom;
-import java.util.ArrayDeque;
+import static dev.applewatchandroid.bridge.BridgeTestBytes.wipe;
+import static dev.applewatchandroid.bridge.IdsModernTestRig.*;
+
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -20,24 +21,143 @@ import java.util.UUID;
 import org.junit.Test;
 
 public final class IdsModernSessionCoordinatorTest {
-    private static final byte[] PHONE_D =
-            address(
-                    0x10);
-    private static final byte[] WATCH_D =
-            address(
-                    0x20);
-    private static final byte[] PHONE_C =
-            address(
-                    0x30);
-    private static final byte[] WATCH_C =
-            address(
-                    0x40);
+    @Test public void bulletinImageResourceArrivesBeforeItsCardAndCompletesAcrossFragments() throws Exception {
+        var directory = java.nio.file.Files.createTempDirectory("ids-bulletin-image");
+        PairedSyncResourceStore.setDirectoryForTesting(directory.toFile());
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
+            try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
+            try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_C_SERVICE);
+                 var ignored = pump(phone, watch, start)) { }
+            byte[] image = new byte[60_000]; new java.util.Random(471).nextBytes(image);
+            image[0]=(byte)0xff; image[1]=(byte)0xd8;
+            byte[] request = BridgeIpcDispatcher.getInstance().createBulletinPayload("Picture", null, "Body",
+                    "com.example.photos", "Photos", true, true, 0, "publisher", "record", "reply", "action", List.of(), image);
+            try (var media = BulletinDistributorCodec.prepareImageTransfer(request, new BulletinTransportSession(), true);
+                 var sent = phone.coordinator.sendBulletinImageResource(media.resource());
+                 var received = pump(phone, watch, sent)) {
+                var resource = sent.events().stream().filter(e -> e.type == IdsModernSessionCoordinator.EventType.DATA_SENT).findFirst().orElseThrow();
+                assertEquals(IdsSocketPairCodec.COMMAND_RESOURCE_TRANSFER, resource.command);
+                assertEquals(1, received.count("watch", IdsModernSessionCoordinator.EventType.APP_ACK_SENT));
+                assertEquals(1, received.count("phone", IdsModernSessionCoordinator.EventType.APP_ACK_RECEIVED));
+                assertTrue(received.sawDataClass(OrdinaryIkeAuth.DataClass.CLASS_C));
+                assertFalse(received.sawDataClass(OrdinaryIkeAuth.DataClass.CLASS_D));
+                try (var files = java.nio.file.Files.list(directory.resolve("native"))) {
+                    var file = files.filter(p -> p.getFileName().toString().endsWith(".jpg")).findFirst().orElseThrow();
+                    assertArrayEquals(image, java.nio.file.Files.readAllBytes(file));
+                }
+                try (var card = phone.coordinator.sendApplicationProtobuf(IdsApplicationRoute.BULLETIN_DISTRIBUTOR_SERVICE,
+                        BulletinDistributorCodec.TYPE_ADD_BULLETIN, media.request()); var delivered = pump(phone, watch, card)) {
+                    var event = delivered.first("watch", IdsModernSessionCoordinator.EventType.PROTOBUF_RECEIVED,
+                            IdsApplicationRoute.BULLETIN_DISTRIBUTOR_SERVICE);
+                    assertEquals("Body", BulletinDistributorCodec.BulletinRequest.decode(event.payload).bulletin.messageTitle);
+                }
+            }
+        } finally { PairedSyncResourceStore.setDirectoryForTesting(null); }
+    }
+
+    @Test public void bulletinSettingsAliasedAppAckRecoversExactSettingsTopic() throws Exception {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
+            try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
+            try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_D_SERVICE);
+                 var ignored = pump(phone, watch, start)) { }
+            try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_C_SERVICE);
+                 var ignored = pump(phone, watch, start)) { }
+
+            byte[] sectionInfo = new BulletinDistributorCodec.SetSectionInfoRequest(
+                    new BulletinDistributorCodec.SectionInfo("com.chat", "Chat", true, null)).encode();
+            String settingsMsgUuid;
+            try (var sent = phone.coordinator.sendApplicationProtobuf(
+                    IdsApplicationRoute.BULLETIN_SETTINGS_SERVICE,
+                    BulletinDistributorCodec.TYPE_SET_SECTION_INFO,
+                    sectionInfo)) {
+                settingsMsgUuid = sent.events().stream()
+                        .filter(e -> e.type == IdsModernSessionCoordinator.EventType.PROTOBUF_SENT
+                                && IdsApplicationRoute.BULLETIN_SETTINGS_SERVICE.equals(e.topic))
+                        .findFirst().orElseThrow().messageUuid;
+                assertEquals(IdsApplicationRoute.BULLETIN_SETTINGS_SERVICE,
+                        phone.coordinator.bulletinAppAckTopics.get(settingsMsgUuid));
+            }
+            // Simulate a watchOS 10 compat21 aliased AppAck arriving with an unrelated streamId and no topic.
+            var aliasedAck = new IdsSocketPairCodec.AppAckMessage(77, 1, settingsMsgUuid, null);
+            byte[] ackFrame = IdsSocketPairCodec.encodeAppAck(aliasedAck);
+            try (var output = receiveNativeResourceFrame(phone.coordinator, ackFrame)) {
+                var ackEvent = output.events().stream()
+                        .filter(e -> e.type == IdsModernSessionCoordinator.EventType.APP_ACK_RECEIVED)
+                        .findFirst().orElseThrow();
+                assertEquals(IdsApplicationRoute.BULLETIN_SETTINGS_SERVICE, ackEvent.topic);
+                assertEquals(settingsMsgUuid, ackEvent.peerResponseIdentifier);
+                assertFalse(phone.coordinator.bulletinAppAckTopics.containsKey(settingsMsgUuid));
+            } finally {
+                aliasedAck.destroy();
+                wipe(ackFrame);
+            }
+            // Also verify BULLETIN_DISTRIBUTOR_SERVICE aliased AppAck still recovers BULLETIN_DISTRIBUTOR_SERVICE.
+            byte[] bulletin = BridgeIpcDispatcher.getInstance().createBulletinPayload("T", "B", "com.chat", "Chat", false);
+            String bulletinMsgUuid;
+            try (var sent = phone.coordinator.sendApplicationProtobuf(
+                    IdsApplicationRoute.BULLETIN_DISTRIBUTOR_SERVICE,
+                    BulletinDistributorCodec.TYPE_ADD_BULLETIN,
+                    bulletin)) {
+                bulletinMsgUuid = sent.events().stream()
+                        .filter(e -> e.type == IdsModernSessionCoordinator.EventType.PROTOBUF_SENT
+                                && IdsApplicationRoute.BULLETIN_DISTRIBUTOR_SERVICE.equals(e.topic))
+                        .findFirst().orElseThrow().messageUuid;
+                assertEquals(IdsApplicationRoute.BULLETIN_DISTRIBUTOR_SERVICE,
+                        phone.coordinator.bulletinAppAckTopics.get(bulletinMsgUuid));
+            }
+            var aliasedBulletinAck = new IdsSocketPairCodec.AppAckMessage(78, 1, bulletinMsgUuid, null);
+            byte[] bulletinAckFrame = IdsSocketPairCodec.encodeAppAck(aliasedBulletinAck);
+            try (var output = receiveNativeResourceFrame(phone.coordinator, bulletinAckFrame)) {
+                var ackEvent = output.events().stream()
+                        .filter(e -> e.type == IdsModernSessionCoordinator.EventType.APP_ACK_RECEIVED)
+                        .findFirst().orElseThrow();
+                assertEquals(IdsApplicationRoute.BULLETIN_DISTRIBUTOR_SERVICE, ackEvent.topic);
+                assertEquals(bulletinMsgUuid, ackEvent.peerResponseIdentifier);
+                assertFalse(phone.coordinator.bulletinAppAckTopics.containsKey(bulletinMsgUuid));
+            } finally {
+                aliasedBulletinAck.destroy();
+                wipe(bulletinAckFrame);
+            }
+        }
+    }
+
+    @Test public void counterpartCatalogCorrelatesItsNativeDictionaryResponse() {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
+            try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
+            try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_C_SERVICE);
+                 var ignored = pump(phone, watch, start)) { }
+            String responseId;
+            try (var sent = phone.coordinator.sendCounterpartCatalog(AppleBinaryPropertyList.encode(java.util.Map.of("T", 28L)), null);
+                 var received = pump(phone, watch, sent)) {
+                var message = received.first("watch", IdsModernSessionCoordinator.EventType.DATA_RECEIVED,
+                        AppSyncConduitCodec.TOPIC);
+                assertEquals(IdsSocketPairCodec.COMMAND_DICTIONARY, message.command);
+                assertEquals(java.util.Map.of("T", 28L), AppleBinaryPropertyList.decode(message.payload));
+                assertEquals(5, message.flags & 5);
+                assertEquals(message.messageUuid, message.outgoingResponseIdentifier);
+                responseId = message.outgoingResponseIdentifier;
+                assertTrue(received.sawDataClass(OrdinaryIkeAuth.DataClass.CLASS_C));
+            }
+            byte[] reply = AppleBinaryPropertyList.encode(java.util.Map.of("T", 29L,
+                    "DBU", UUID.randomUUID().toString(), "DBS", 43L,
+                    "BL", List.of(WeatherCompanionCatalog.WATCH_APP)));
+            try (var sent = watch.coordinator.sendCounterpartCatalog(reply, responseId);
+                 var received = pump(watch, phone, sent)) {
+                var message = received.first("phone", IdsModernSessionCoordinator.EventType.DATA_RECEIVED,
+                        AppSyncConduitCodec.TOPIC);
+                assertEquals(IdsSocketPairCodec.COMMAND_DICTIONARY, message.command);
+                assertEquals(responseId, message.peerResponseIdentifier);
+                assertEquals(0, message.flags & IdsSocketPairCodec.FLAG_EXPECTS_PEER_RESPONSE);
+                assertArrayEquals(reply, message.payload);
+            } finally { wipe(reply); }
+        }
+    }
 
     @Test
     public void nativeResourceChunksAreAckedOnlyAfterCompleteFile() throws Exception {
         java.io.File directory = java.nio.file.Files.createTempDirectory("ids-resource-ack").toFile();
         PairedSyncResourceStore.setDirectoryForTesting(directory);
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var delivered = pump(phone, watch, start)) {
                 assertEquals(1, delivered.count("phone", IdsModernSessionCoordinator.EventType.CONTROL_READY));
             }
@@ -97,7 +217,7 @@ public final class IdsModernSessionCoordinatorTest {
         List<String> diagnostics = new ArrayList<>();
         var previousLogger = IdsModernSessionCoordinator.diagnosticLogger;
         IdsModernSessionCoordinator.diagnosticLogger = diagnostics::add;
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var delivered = pump(phone, watch, start)) {
                 assertEquals(1, delivered.count("phone", IdsModernSessionCoordinator.EventType.CONTROL_READY));
             }
@@ -137,7 +257,7 @@ public final class IdsModernSessionCoordinatorTest {
 
     @Test
     public void failingObserverCannotChangeHelloOrPoisonConnection() {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             int[] calls = {0};
             phone.coordinator.setOutgoingFrameObserver((kind, topic, type, response, frame) -> {
                 calls[0]++;
@@ -156,9 +276,54 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     @Test
+    public void controlResetAdoptsNewControlConnectionIdOnIncomingHello() throws Exception {
+        try (ModernSide phone = phone(false); ModernSide watch = watch()) {
+            try (var start = phone.coordinator.startControl(); var delivered = pump(phone, watch, start)) {
+                assertEquals(1, delivered.count("phone", IdsModernSessionCoordinator.EventType.CONTROL_READY));
+            }
+            phone.coordinator.resetControlState();
+            assertEquals(0L, phone.coordinator.controlConnectionId);
+            assertFalse(phone.coordinator.control.remoteHelloReceived());
+
+            byte[] helloFrame = IdsControlChannelCodec.encodeFramed(new IdsControlChannelCodec.HelloMessage(
+                    "5", "watchOS", "26.2", "23S303", "Watch7,5", 26, 25, 26,
+                    UUID.fromString("44444444-4444-4444-8444-444444444444"),
+                    UUID.fromString("00000000-0000-4000-8000-000000000002"),
+                    0x7ff, 32));
+            var ctor = IdsServiceConnectorCoordinator.ConnectionEvent.class.getDeclaredConstructor(
+                    IdsServiceConnectorCoordinator.EventType.class,
+                    long.class, long.class, String.class, IdsIpsecServiceRoute.class, byte[].class);
+            ctor.setAccessible(true);
+            var event = (IdsServiceConnectorCoordinator.ConnectionEvent) ctor.newInstance(
+                    IdsServiceConnectorCoordinator.EventType.APPLICATION_BYTES,
+                    9999L, 0L, null, null, helloFrame);
+            var builderClass = Class.forName(IdsModernSessionCoordinator.class.getName() + "$OutputBuilder");
+            var builderCtor = builderClass.getDeclaredConstructor();
+            builderCtor.setAccessible(true);
+            Object builder = builderCtor.newInstance();
+            var process = IdsModernSessionCoordinator.class.getDeclaredMethod(
+                    "processTransportEvent",
+                    IdsServiceConnectorCoordinator.ConnectionEvent.class,
+                    builderClass);
+            process.setAccessible(true);
+            process.invoke(phone.coordinator, event, builder);
+            var build = builderClass.getDeclaredMethod("build");
+            build.setAccessible(true);
+            try (var output = (IdsModernSessionCoordinator.Output) build.invoke(builder)) {
+                assertEquals(9999L, phone.coordinator.controlConnectionId);
+                assertTrue(phone.coordinator.control.remoteHelloReceived());
+                assertEquals(1, countEvents(output, IdsModernSessionCoordinator.EventType.CONTROL_READY));
+            } finally {
+                event.close();
+                wipe(helloFrame);
+            }
+        }
+    }
+
+    @Test
     public void observesActualEncodedNrFrameBeforeProducerWipesIt() {
         List<byte[]> captured = new ArrayList<>();
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             phone.coordinator.setOutgoingFrameObserver((kind, topic, type, response, frame) -> {
                 if ("protobuf".equals(kind)) captured.add(frame.clone());
             });
@@ -182,7 +347,7 @@ public final class IdsModernSessionCoordinatorTest {
 
     @Test
     public void dictionaryIsDeliveredAcknowledgedAndKeepsItsTopicAcrossFragmentation() {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
             try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_C_SERVICE);
                  var ignored = pump(phone, watch, start)) { }
@@ -204,7 +369,7 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     @Test public void wifiArchiveUsesClassCDataAndRequestsClientAckWithoutInventingReply() {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
             try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_C_SERVICE);
                  var ignored = pump(phone, watch, start)) { }
@@ -224,7 +389,7 @@ public final class IdsModernSessionCoordinatorTest {
 
     @Test
     public void credentialsDataUsesClassDAndSurvivesFragmentationAndTopicReuse() {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             assertEquals("Hello not received", phone.coordinator.peerIdentitySummary(null, null));
             assertFalse(phone.coordinator.peerHelloMatchesIdentity("00000000-0000-4000-8000-000000000002"));
             try (var started = phone.coordinator.startControl(); var delivered = pump(phone, watch, started)) {
@@ -249,9 +414,9 @@ public final class IdsModernSessionCoordinatorTest {
                 new SecureRandom().nextBytes(payload);
                 try (var sent = phone.coordinator.sendApplicationData(IdsDeviceInfoExchange.TOPIC, payload);
                      var delivered = pump(phone, watch, sent)) {
-                    ObservedEvent outgoing = delivered.first("phone", IdsModernSessionCoordinator.EventType.DATA_SENT,
+                    ModernObservedEvent outgoing = delivered.first("phone", IdsModernSessionCoordinator.EventType.DATA_SENT,
                             IdsDeviceInfoExchange.TOPIC);
-                    ObservedEvent received = delivered.first("watch", IdsModernSessionCoordinator.EventType.DATA_RECEIVED,
+                    ModernObservedEvent received = delivered.first("watch", IdsModernSessionCoordinator.EventType.DATA_RECEIVED,
                             IdsDeviceInfoExchange.TOPIC);
                     assertArrayEquals(payload, received.payload);
                     assertEquals(outgoing.sequence, received.sequence);
@@ -270,7 +435,7 @@ public final class IdsModernSessionCoordinatorTest {
     @Test
     public void eachPeerAnnouncesItsOwnDirectMessagingSupportOnce() {
         for (boolean supported : new boolean[]{false, true}) {
-            try (Side phone = phone(supported); Side watch = watch();
+            try (ModernSide phone = phone(supported); ModernSide watch = watch();
                  var start = phone.coordinator.startControl(); var exchanged = pump(phone, watch, start)) {
                 assertEquals(1, exchanged.count("phone", IdsModernSessionCoordinator.EventType.CONTROL_READY));
                 assertEquals(supported ? 1 : 0,
@@ -283,8 +448,46 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     @Test
+    public void legacyS3Pre8SuppressesDirectMessagingInfoWhileStandardS3SendsIt() {
+        try (ModernSide phone = phone(true); ModernSide watch = watch()) {
+            phone.coordinator.useProfile(CompanionProtocolProfile.IOS_LEGACY_S3_PRE_8);
+            watch.coordinator.useProfile(CompanionProtocolProfile.IOS_LEGACY_S3_PRE_8);
+            try (var start = phone.coordinator.startControl(); var exchanged = pump(phone, watch, start)) {
+                assertEquals(1, exchanged.count("phone", IdsModernSessionCoordinator.EventType.CONTROL_READY));
+                assertEquals(1, exchanged.count("watch", IdsModernSessionCoordinator.EventType.CONTROL_READY));
+                IdsControlChannelSession.RemoteHello seenByWatch = watch.coordinator.control.remoteHello();
+                assertEquals(0x3ffL, seenByWatch.capabilityFlags);
+                assertEquals(0L, seenByWatch.capabilityFlags & 0x800L);
+                assertEquals(13L, seenByWatch.minCompatibilityVersion);
+                assertEquals(26L, seenByWatch.maxCompatibilityVersion);
+                assertEquals(17, seenByWatch.serviceMinCompatibilityVersion);
+                assertEquals(0, exchanged.count("phone", IdsModernSessionCoordinator.EventType.DIRECT_MESSAGING_INFO_SENT));
+                assertFalse(exchanged.events.stream().anyMatch(event -> event.owner.equals("watch")
+                        && event.topic != null && event.topic.startsWith("DirectMsgInfo/")));
+            }
+        }
+
+        try (ModernSide phone = phone(true); ModernSide watch = watch()) {
+            phone.coordinator.useProfile(CompanionProtocolProfile.IOS_LEGACY_S3);
+            watch.coordinator.useProfile(CompanionProtocolProfile.IOS_LEGACY_S3);
+            try (var start = phone.coordinator.startControl(); var exchanged = pump(phone, watch, start)) {
+                assertEquals(1, exchanged.count("phone", IdsModernSessionCoordinator.EventType.CONTROL_READY));
+                assertEquals(1, exchanged.count("watch", IdsModernSessionCoordinator.EventType.CONTROL_READY));
+                IdsControlChannelSession.RemoteHello seenByWatch = watch.coordinator.control.remoteHello();
+                assertEquals(0xbffL, seenByWatch.capabilityFlags);
+                assertEquals(17L, seenByWatch.minCompatibilityVersion);
+                assertEquals(26L, seenByWatch.maxCompatibilityVersion);
+                assertEquals(17, seenByWatch.serviceMinCompatibilityVersion);
+                assertEquals(1, exchanged.count("phone", IdsModernSessionCoordinator.EventType.DIRECT_MESSAGING_INFO_SENT));
+                assertTrue(exchanged.events.stream().anyMatch(event -> event.owner.equals("watch")
+                        && "DirectMsgInfo/version=1,features=0x0".equals(event.topic)));
+            }
+        }
+    }
+
+    @Test
     public void propertyQueryAndDiagnosticPingCarryExplicitResponseContracts() {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
             for (String topic : new String[]{NanoRegistryPropertyCodec.CLASS_D_SERVICE,
                     NanoRegistryPropertyCodec.CLASS_C_SERVICE}) {
@@ -315,7 +518,7 @@ public final class IdsModernSessionCoordinatorTest {
 
     @Test
     public void genericNanoRegistryQueriesAlsoRequestAnActualPeerResponse() {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
             for (String topic : new String[]{NanoRegistryPropertyCodec.CLASS_D_SERVICE, NanoRegistryPropertyCodec.CLASS_C_SERVICE}) {
                 try (var start = phone.coordinator.startInitialLane(topic); var ignored = pump(phone, watch, start)) { }
@@ -368,7 +571,7 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     @Test public void explicitWatchRebootCarriesOnlyEmptyNativeNss19AndDoesNotInventAResponse() {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
             assertThrows(IllegalArgumentException.class, () ->
                     phone.coordinator.sendApplicationProtobuf(NativeWatchReboot.TOPIC, 19, new byte[0]));
@@ -384,7 +587,7 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     @Test public void durableHealthRequestRoutesCiphertextOverClassCWithExactReplyAndAckIdentity() {
-        try(Side phone=phone();Side watch=watch()) {
+        try(ModernSide phone=phone();ModernSide watch=watch()) {
             try(var start=phone.coordinator.startControl();var ignored=pump(phone,watch,start)) { }
             try(var start=phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_D_SERVICE);var ignored=pump(phone,watch,start)) { }
             UUID id=UUID.randomUUID();String topic=IdsApplicationRoute.HEALTH_SYNC_SERVICE;
@@ -408,7 +611,7 @@ public final class IdsModernSessionCoordinatorTest {
 
     @Test public void nativeClockfaceReadRequestCarriesReplyAndAckFlagsAndExactResponseIdentity() {
         for (String unfinished : java.util.Arrays.asList(null, "W2026-10-06T03:33:11.407")) {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
             try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_D_SERVICE);
                  var ignored = pump(phone, watch, start)) { }
@@ -439,7 +642,7 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     @Test public void automaticClockfaceReceiptsUseOutgoingMapAndFreshSequenceAfterAdvertisement() throws Exception {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
             try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_D_SERVICE);
                  var ignored = pump(phone, watch, start)) { }
@@ -458,8 +661,8 @@ public final class IdsModernSessionCoordinatorTest {
             long previousReceipt = 0;
             for (int index = 0; index < 6; index++) {
                 byte[] packet = ClockFaceDeltaProtocol.start(
-                        ClockFaceDeltaProtocolTest.header(ClockFaceDeltaProtocolTest.WATCH, index + 1),
-                        ClockFaceDeltaProtocolTest.SESSION);
+                        ClockFaceDeltaTest.header(ClockFaceDeltaTest.WATCH, index + 1),
+                        ClockFaceDeltaTest.SESSION);
                 try (var sent = watch.coordinator.sendClockFaceDeltaRequest(packet);
                      var delivered = pump(watch, phone, sent)) {
                     var incoming = delivered.first("phone", IdsModernSessionCoordinator.EventType.DATA_RECEIVED, topic);
@@ -476,17 +679,17 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     @Test public void nativeDeltaPacketsUseClassDDataAndUniqueCorrelatedResponseIdentifiers() {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
             try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_D_SERVICE);
                  var ignored = pump(phone, watch, start)) { }
             String topic = IdsApplicationRoute.CLOCKFACE_SYNC_SERVICE;
             var ids = new java.util.HashSet<String>();
             byte[][] packets = {
-                ClockFaceDeltaProtocol.start(ClockFaceDeltaProtocolTest.header(ClockFaceDeltaProtocolTest.PHONE, 1), ClockFaceDeltaProtocolTest.SESSION),
-                ClockFaceDeltaProtocol.batch(ClockFaceDeltaProtocolTest.header(ClockFaceDeltaProtocolTest.PHONE, 2), ClockFaceDeltaProtocolTest.SESSION,
-                    java.util.List.of(NtkFaceChangeEncoder.select(ClockFaceDeltaProtocolTest.FACE))),
-                ClockFaceDeltaProtocol.end(ClockFaceDeltaProtocolTest.header(ClockFaceDeltaProtocolTest.PHONE, 3), ClockFaceDeltaProtocolTest.SESSION)
+                ClockFaceDeltaProtocol.start(ClockFaceDeltaTest.header(ClockFaceDeltaTest.PHONE, 1), ClockFaceDeltaTest.SESSION),
+                ClockFaceDeltaProtocol.batch(ClockFaceDeltaTest.header(ClockFaceDeltaTest.PHONE, 2), ClockFaceDeltaTest.SESSION,
+                    java.util.List.of(NtkFaceChangeEncoder.select(ClockFaceDeltaTest.FACE))),
+                ClockFaceDeltaProtocol.end(ClockFaceDeltaTest.header(ClockFaceDeltaTest.PHONE, 3), ClockFaceDeltaTest.SESSION)
             };
             for (byte[] packet : packets) {
                 String uuid;
@@ -498,8 +701,8 @@ public final class IdsModernSessionCoordinatorTest {
                     assertEquals(uuid, message.outgoingResponseIdentifier);
                     assertEquals(uuid, received.first("phone", IdsModernSessionCoordinator.EventType.APP_ACK_RECEIVED, topic).peerResponseIdentifier);
                 }
-                byte[] reply = ClockFaceDeltaProtocolTest.reply(packet[0] & 255, ClockFaceDeltaProtocolTest.SESSION,
-                        ClockFaceDeltaProtocolTest.WATCH, true, false, false, 0);
+                byte[] reply = ClockFaceDeltaTest.reply(packet[0] & 255, ClockFaceDeltaTest.SESSION,
+                        ClockFaceDeltaTest.WATCH, true, false, false, 0);
                 try (var sent = watch.coordinator.sendApplicationDataResponse(topic, reply, uuid); var received = pump(watch, phone, sent)) {
                     var response = received.first("phone", IdsModernSessionCoordinator.EventType.DATA_RECEIVED, topic);
                     assertEquals(uuid, response.peerResponseIdentifier); assertEquals(0, response.flags & 1);
@@ -510,8 +713,39 @@ public final class IdsModernSessionCoordinatorTest {
         }
     }
 
+    @Test public void watchUnlockCatalogAndStateUseClassDWithOneWayApplicationReceipts() {
+        try (ModernSide phone = phone(); ModernSide watch = watch();
+             var key = NativeAutoUnlockLocalKey.generate(new java.security.SecureRandom())) {
+            try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
+            try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_D_SERVICE);
+                 var ignored = pump(phone, watch, start)) { }
+            for (String topic : java.util.List.of(NativeAutoUnlockWire.KEY_TOPIC, NativePairedUnlockStatus.TOPIC)) {
+                boolean catalog = NativeAutoUnlockWire.KEY_TOPIC.equals(topic);
+                int type = catalog ? NativeAutoUnlockWire.KEY_RESPONSE : NativePairedUnlockStatus.REQUEST;
+                byte[] body = catalog ? NativeAutoUnlockKeyTransfer.response(java.util.UUID.randomUUID(), key.record())
+                        : NativePairedUnlockStatus.request();
+                try (var sent = phone.coordinator.sendApplicationProtobuf(topic, type, body);
+                     var delivered = pump(phone, watch, sent)) {
+                    var message = delivered.first("watch", IdsModernSessionCoordinator.EventType.PROTOBUF_RECEIVED, topic);
+                    assertArrayEquals(body, message.payload);
+                    assertEquals(type, (int) message.protobufType);
+                    assertFalse(message.response);
+                    assertTrue(delivered.sawDataClass(OrdinaryIkeAuth.DataClass.CLASS_D));
+                    assertEquals(0, message.flags & IdsSocketPairCodec.FLAG_EXPECTS_PEER_RESPONSE);
+                    assertEquals(message.messageUuid, delivered.first("phone",
+                            IdsModernSessionCoordinator.EventType.APP_ACK_RECEIVED, topic).peerResponseIdentifier);
+                } finally { wipe(body); }
+            }
+            byte[] cleartext = NativeAutoUnlockWire.preflight(java.util.UUID.randomUUID());
+            try {
+                assertThrows(IllegalArgumentException.class, () -> phone.coordinator.sendApplicationProtobuf(
+                        NativeAutoUnlockEnvelope.TOPIC, NativeAutoUnlockEnvelope.PROTOBUF_TYPE, cleartext));
+            } finally { wipe(cleartext); }
+        }
+    }
+
     @Test public void nativeFindMyPingUsesClassDAndSameTypeCorrelatedResponse() {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
             String topic = IdsApplicationRoute.FIND_MY_LOCAL_SERVICE;
             try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_D_SERVICE);
@@ -545,7 +779,7 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     @Test public void watchPhonePingRequiresPrivateEffectCompletionBeforeNativeReply() throws Exception {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
             String topic = IdsApplicationRoute.FIND_MY_LOCAL_SERVICE;
             try (var start = phone.coordinator.startInitialLane(NanoRegistryPropertyCodec.CLASS_D_SERVICE);
@@ -598,7 +832,7 @@ public final class IdsModernSessionCoordinatorTest {
 
     @Test
     public void cloudDataLanesDoNotBecomeControlBeforeOrAfterHello() {
-        try (Side phone = phone(); Side watch = watch()) {
+        try (ModernSide phone = phone(); ModernSide watch = watch()) {
             for (int protection : new int[]{IdsUtunConnectionName.PROTECTION_CLASS_D,
                     IdsUtunConnectionName.PROTECTION_CLASS_C}) {
                 IdsServiceConnectorName cloud = IdsServiceConnectorName.localDelivery(
@@ -616,7 +850,7 @@ public final class IdsModernSessionCoordinatorTest {
                                     cloud.name, null);
                     try (IdsModernSessionCoordinator.Output sent =
                                  watch.coordinator.sendControlMessage(setup);
-                         PumpResult prepared = pump(watch, phone, sent)) {
+                         ModernPumpResult prepared = pump(watch, phone, sent)) {
                         assertTrue(prepared.count("phone",
                                 IdsModernSessionCoordinator.EventType.DATA_SETUP_ESTABLISHED) >= 1);
                     } finally {
@@ -625,7 +859,7 @@ public final class IdsModernSessionCoordinatorTest {
                 }
                 try (IdsModernSessionCoordinator.Output started =
                              watch.coordinator.startOutgoingService(cloud);
-                     PumpResult joined = pump(watch, phone, started)) {
+                     ModernPumpResult joined = pump(watch, phone, started)) {
                     assertTrue(joined.count("phone",
                             IdsModernSessionCoordinator.EventType.DATA_SERVICE_ACCEPTED) >= 1);
                     if (protection == IdsUtunConnectionName.PROTECTION_CLASS_C) {
@@ -641,7 +875,7 @@ public final class IdsModernSessionCoordinatorTest {
                     assertFalse(phone.coordinator.snapshot().peerHelloReceived);
                     try (IdsModernSessionCoordinator.Output control =
                                  phone.coordinator.startControl();
-                         PumpResult accepted = pump(phone, watch, control)) {
+                         ModernPumpResult accepted = pump(phone, watch, control)) {
                         assertEquals(1, accepted.count("phone",
                                 IdsModernSessionCoordinator.EventType.CONTROL_READY));
                     }
@@ -654,7 +888,7 @@ public final class IdsModernSessionCoordinatorTest {
     @Test
     public void cloudAndOrdinaryClassDKeepSeparateConnectionsInEitherArrivalOrder() {
         for (boolean cloudFirst : new boolean[]{false, true}) {
-            try (Side phone = phone(); Side watch = watch()) {
+            try (ModernSide phone = phone(); ModernSide watch = watch()) {
                 try (var start = phone.coordinator.startControl(); var ignored = pump(phone, watch, start)) { }
                 long ordinaryConnection = 0;
                 for (boolean cloud : new boolean[]{cloudFirst, !cloudFirst}) {
@@ -703,13 +937,13 @@ public final class IdsModernSessionCoordinatorTest {
 
     @Test
     public void incomingPlainSetupChannelIsRepliedAndDataConnectorStarts() {
-        try (Side phone =
+        try (ModernSide phone =
                      phone();
-             Side watch =
+             ModernSide watch =
                      watch()) {
             try (IdsModernSessionCoordinator.Output started =
                          phone.coordinator.startControl();
-                 PumpResult control =
+                 ModernPumpResult control =
                          pump(
                                  phone,
                                  watch,
@@ -739,7 +973,7 @@ public final class IdsModernSessionCoordinatorTest {
             try (IdsModernSessionCoordinator.Output sent =
                          watch.coordinator.sendControlMessage(
                                  request);
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  watch,
                                  phone,
@@ -774,7 +1008,7 @@ public final class IdsModernSessionCoordinatorTest {
             try (IdsModernSessionCoordinator.Output syn =
                          watch.coordinator.startOutgoingService(
                                  syncD);
-                 PumpResult joined =
+                 ModernPumpResult joined =
                          pump(
                                  watch,
                                  phone,
@@ -812,13 +1046,13 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     private void exerciseQueuedSnapshot(boolean largeQueuedSnapshot) {
-        try (Side phone =
+        try (ModernSide phone =
                      phone();
-             Side watch =
+             ModernSide watch =
                      watch()) {
             try (IdsModernSessionCoordinator.Output started =
                          phone.coordinator.startControl();
-                 PumpResult control =
+                 ModernPumpResult control =
                          pump(
                                  phone,
                                  watch,
@@ -848,7 +1082,7 @@ public final class IdsModernSessionCoordinatorTest {
             try (IdsModernSessionCoordinator.Output sent =
                          watch.coordinator.sendControlMessage(
                                  request);
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  watch,
                                  phone,
@@ -903,7 +1137,7 @@ public final class IdsModernSessionCoordinatorTest {
                 try (IdsModernSessionCoordinator.Output syn =
                              watch.coordinator.startOutgoingService(
                                      urgentC);
-                     PumpResult joined =
+                     ModernPumpResult joined =
                              pump(
                                      watch,
                                      phone,
@@ -920,7 +1154,7 @@ public final class IdsModernSessionCoordinatorTest {
                                     IdsModernSessionCoordinator
                                             .EventType.HANDSHAKE_RECEIVED)
                                     >= 1);
-                    ObservedEvent queuedReceived = joined.first(
+                    ModernObservedEvent queuedReceived = joined.first(
                             "watch", IdsModernSessionCoordinator.EventType.PROTOBUF_RECEIVED,
                             NanoRegistryPropertyCodec.CLASS_C_SERVICE);
                     assertArrayEquals(NanoRegistryPropertyCodec.encode(snapshot), queuedReceived.payload);
@@ -951,12 +1185,12 @@ public final class IdsModernSessionCoordinatorTest {
                     try (IdsModernSessionCoordinator.Output sent =
                                  phone.coordinator.sendClassC(
                                          large);
-                         PumpResult delivered =
+                         ModernPumpResult delivered =
                                  pump(
                                          phone,
                                          watch,
                                          sent)) {
-                        ObservedEvent received =
+                        ModernObservedEvent received =
                                 delivered.first(
                                         "watch",
                                         IdsModernSessionCoordinator
@@ -988,15 +1222,15 @@ public final class IdsModernSessionCoordinatorTest {
 
     @Test
     public void controlTypeSixClassDClassCAndServiceMapRunEndToEnd() {
-        try (Side phone =
+        try (ModernSide phone =
                      phone();
-             Side watch =
+             ModernSide watch =
                      watch()) {
             assertEquals(null, phone.coordinator.observedPeerMaxPairingVersion());
             assertEquals(null, watch.coordinator.observedPeerMaxPairingVersion());
             try (IdsModernSessionCoordinator.Output started =
                          phone.coordinator.startControl();
-                 PumpResult control =
+                 ModernPumpResult control =
                          pump(
                                  phone,
                                  watch,
@@ -1064,7 +1298,7 @@ public final class IdsModernSessionCoordinatorTest {
                                     IdsModernSessionCoordinator
                                             .EventType.DATA_CONNECT_STARTED));
                 }
-                try (PumpResult classD =
+                try (ModernPumpResult classD =
                              pump(
                                      phone,
                                      watch,
@@ -1100,7 +1334,7 @@ public final class IdsModernSessionCoordinatorTest {
                          phone.coordinator.startInitialLane(
                                  NanoRegistryPropertyCodec
                                          .CLASS_C_SERVICE);
-                 PumpResult classC =
+                 ModernPumpResult classC =
                          pump(
                                  phone,
                                  watch,
@@ -1139,12 +1373,12 @@ public final class IdsModernSessionCoordinatorTest {
             try (IdsModernSessionCoordinator.Output sent =
                          phone.coordinator.sendClassD(
                                  pairingMode);
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  phone,
                                  watch,
                                  sent)) {
-                ObservedEvent outgoing =
+                ModernObservedEvent outgoing =
                         delivered.first(
                                 "phone",
                                 IdsModernSessionCoordinator
@@ -1158,7 +1392,7 @@ public final class IdsModernSessionCoordinatorTest {
                                 .FLAG_EXPECTS_PEER_RESPONSE
                                 | IdsSocketPairCodec
                                 .FLAG_WANTS_APP_ACK));
-                ObservedEvent received =
+                ModernObservedEvent received =
                         delivered.first(
                                 "watch",
                                 IdsModernSessionCoordinator
@@ -1201,12 +1435,12 @@ public final class IdsModernSessionCoordinatorTest {
                                                      "20000000-0000-4000-8000-%012d",
                                                      index + 1)),
                                      snapshot);
-                     PumpResult delivered =
+                     ModernPumpResult delivered =
                              pump(
                                      phone,
                                      watch,
                                      sent)) {
-                    ObservedEvent received =
+                    ModernObservedEvent received =
                             delivered.first(
                                     "watch",
                                     IdsModernSessionCoordinator
@@ -1257,12 +1491,12 @@ public final class IdsModernSessionCoordinatorTest {
                                          20,
                                          "20000000-0000-4000-8000-000000000020"),
                                  mappedSnapshot);
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  phone,
                                  watch,
                                  sent)) {
-                ObservedEvent outgoing =
+                ModernObservedEvent outgoing =
                         delivered.first(
                                 "phone",
                                 IdsModernSessionCoordinator
@@ -1295,12 +1529,12 @@ public final class IdsModernSessionCoordinatorTest {
             try (IdsModernSessionCoordinator.Output sent =
                          phone.coordinator.sendPbBridge(
                                  new PbBridgeCodec.CanBeginActivation());
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  phone,
                                  watch,
                                  sent)) {
-                ObservedEvent received =
+                ModernObservedEvent received =
                         delivered.first(
                                 "watch",
                                 IdsModernSessionCoordinator
@@ -1347,12 +1581,12 @@ public final class IdsModernSessionCoordinatorTest {
                                          30,
                                          "50000000-0000-4000-8000-000000000030"),
                                  activationFetch);
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  watch,
                                  phone,
                                  sent)) {
-                ObservedEvent received =
+                ModernObservedEvent received =
                         delivered.first(
                                 "phone",
                                 IdsModernSessionCoordinator
@@ -1392,12 +1626,12 @@ public final class IdsModernSessionCoordinatorTest {
                                          31,
                                          "40000000-0000-4000-8000-000000000031"),
                                  activationData);
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  phone,
                                  watch,
                                  sent)) {
-                ObservedEvent received =
+                ModernObservedEvent received =
                         delivered.first(
                                 "watch",
                                 IdsModernSessionCoordinator
@@ -1436,12 +1670,12 @@ public final class IdsModernSessionCoordinatorTest {
                                          IdsSocketPairCodec
                                                  .FLAG_EXPECTS_PEER_RESPONSE),
                                  new PbBridgeCodec.PrepareInitialSync());
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  phone,
                                  watch,
                                  sent)) {
-                ObservedEvent request =
+                ModernObservedEvent request =
                         delivered.first(
                                 "watch",
                                 IdsModernSessionCoordinator
@@ -1473,12 +1707,12 @@ public final class IdsModernSessionCoordinatorTest {
                                  responseMetadata,
                                  new PbBridgeCodec
                                          .PrepareInitialSyncResponse());
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  watch,
                                  phone,
                                  sent)) {
-                ObservedEvent response =
+                ModernObservedEvent response =
                         delivered.first(
                                 "phone",
                                 IdsModernSessionCoordinator
@@ -1508,12 +1742,12 @@ public final class IdsModernSessionCoordinatorTest {
                                          "40000000-0000-4000-8000-000000000033"),
                                  new PbBridgeCodec
                                          .UpdateNanoRegistryNormal());
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  phone,
                                  watch,
                                  sent)) {
-                ObservedEvent outgoing =
+                ModernObservedEvent outgoing =
                         delivered.first(
                                 "phone",
                                 IdsModernSessionCoordinator
@@ -1523,7 +1757,7 @@ public final class IdsModernSessionCoordinatorTest {
                         0,
                         outgoing.flags
                                 & IdsSocketPairCodec.FLAG_HAS_TOPIC);
-                ObservedEvent received =
+                ModernObservedEvent received =
                         delivered.first(
                                 "watch",
                                 IdsModernSessionCoordinator
@@ -1576,7 +1810,7 @@ public final class IdsModernSessionCoordinatorTest {
                                          30,
                                          "30000000-0000-4000-8000-000000000030"),
                                  supportedWatchSnapshot);
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  watch,
                                  phone,
@@ -1601,12 +1835,12 @@ public final class IdsModernSessionCoordinatorTest {
                 try (IdsModernSessionCoordinator.Output sent =
                              phone.coordinator.sendPairedSync(
                                      completion);
-                     PumpResult delivered =
+                     ModernPumpResult delivered =
                              pump(
                                      phone,
                                      watch,
                                      sent)) {
-                    ObservedEvent received =
+                    ModernObservedEvent received =
                             delivered.first(
                                     "watch",
                                     IdsModernSessionCoordinator
@@ -1658,7 +1892,7 @@ public final class IdsModernSessionCoordinatorTest {
                                              31,
                                              "30000000-0000-4000-8000-000000000031"),
                                      unsupportedWatchSnapshot);
-                     PumpResult delivered =
+                     ModernPumpResult delivered =
                              pump(
                                      watch,
                                      phone,
@@ -1684,12 +1918,12 @@ public final class IdsModernSessionCoordinatorTest {
                                              IdsSocketPairCodec
                                                      .FLAG_WANTS_APP_ACK),
                                      completion);
-                     PumpResult delivered =
+                     ModernPumpResult delivered =
                              pump(
                                      phone,
                                      watch,
                                      sent)) {
-                    ObservedEvent received =
+                    ModernObservedEvent received =
                             delivered.first(
                                     "watch",
                                     IdsModernSessionCoordinator
@@ -1708,18 +1942,18 @@ public final class IdsModernSessionCoordinatorTest {
                                      watch.coordinator.sendAppAck(
                                              PairedSyncCodec.FALLBACK_SERVICE,
                                              received.messageUuid);
-                             PumpResult acknowledged =
+                             ModernPumpResult acknowledged =
                                      pump(
                                              watch,
                                              phone,
                                              receipt)) {
-                            ObservedEvent sentReceipt =
+                            ModernObservedEvent sentReceipt =
                                     acknowledged.first(
                                             "watch",
                                             IdsModernSessionCoordinator
                                                     .EventType.APP_ACK_SENT,
                                             PairedSyncCodec.FALLBACK_SERVICE);
-                            ObservedEvent receivedReceipt =
+                            ModernObservedEvent receivedReceipt =
                                     acknowledged.first(
                                             "phone",
                                             IdsModernSessionCoordinator
@@ -1782,7 +2016,7 @@ public final class IdsModernSessionCoordinatorTest {
                                          1,
                                          "30000000-0000-4000-8000-000000000001"),
                                  watchSnapshot);
-                 PumpResult delivered =
+                 ModernPumpResult delivered =
                          pump(
                                  watch,
                                  phone,
@@ -1800,7 +2034,7 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     private static void assertControlReady(
-            Side side) {
+            ModernSide side) {
         IdsModernSessionCoordinator.Snapshot snapshot =
                 side.coordinator.snapshot();
         assertTrue(
@@ -1810,7 +2044,7 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     private static void assertTwoJoinedLanes(
-            Side side) {
+            ModernSide side) {
         IdsModernSessionCoordinator.Snapshot snapshot =
                 side.coordinator.snapshot();
         assertEquals(
@@ -1827,7 +2061,7 @@ public final class IdsModernSessionCoordinatorTest {
     }
 
     private static void assertAlignedPortNamespaces(
-            Side phone) {
+            ModernSide phone) {
         IdsModernSessionCoordinator.DataSnapshot classD =
                 phone.coordinator.dataChannel(
                         NanoRegistryPropertyCodec
@@ -1908,381 +2142,5 @@ public final class IdsModernSessionCoordinatorTest {
                                         .set(
                                                 capabilities))),
                 bornOn);
-    }
-
-    private static PumpResult pump(
-            Side source,
-            Side target,
-            IdsModernSessionCoordinator.Output initial) {
-        Deque<Transit> queue =
-                new ArrayDeque<>();
-        List<ObservedEvent> events =
-                new ArrayList<>();
-        List<OrdinaryIkeAuth.DataClass> dataClasses =
-                new ArrayList<>();
-        captureOutput(
-                source,
-                target,
-                initial,
-                queue,
-                events);
-        int steps = 0;
-        try {
-            while (!queue.isEmpty()) {
-                if (++steps > 4096) {
-                    throw new IllegalStateException(
-                            "IDS modern-session packet pump did not quiesce");
-                }
-                Transit transit =
-                        queue.removeFirst();
-                dataClasses.add(
-                        transit.dataClass);
-                byte[] packet =
-                        transit.packet.clone();
-                try (IdsModernSessionCoordinator.Output accepted =
-                             transit.target.coordinator.accept(
-                                     transit.dataClass,
-                                     packet)) {
-                    captureOutput(
-                            transit.target,
-                            transit.source,
-                            accepted,
-                            queue,
-                            events);
-                } finally {
-                    wipe(
-                            packet);
-                    transit.close();
-                }
-            }
-            return new PumpResult(
-                    events,
-                    dataClasses);
-        } catch (RuntimeException failure) {
-            closeObserved(
-                    events);
-            throw failure;
-        } finally {
-            while (!queue.isEmpty()) {
-                queue.removeFirst()
-                        .close();
-            }
-        }
-    }
-
-    private static void captureOutput(
-            Side owner,
-            Side peer,
-            IdsModernSessionCoordinator.Output output,
-            Deque<Transit> queue,
-            List<ObservedEvent> events) {
-        for (IdsModernSessionCoordinator.SessionEvent event :
-                output.events()) {
-            events.add(
-                    new ObservedEvent(
-                            owner.name,
-                            event));
-        }
-        for (IdsModernSessionCoordinator.RoutedPacket packet :
-                output.packets()) {
-            byte[] bytes =
-                    packet.clearIpv6Packet();
-            try {
-                queue.addLast(
-                        new Transit(
-                                owner,
-                                peer,
-                                packet.dataClass,
-                                bytes));
-            } finally {
-                wipe(
-                        bytes);
-            }
-        }
-    }
-
-    private static Side phone() {
-        return phone(true);
-    }
-
-    private static Side phone(boolean directMessagingSupported) {
-        return new Side(
-                "phone",
-                new IdsModernSessionCoordinator(
-                        new SecureRandom(),
-                        100,
-                        PHONE_D,
-                        WATCH_D,
-                        PHONE_C,
-                        WATCH_C,
-                        "00000000-0000-4000-8000-000000000001",
-                        directMessagingSupported));
-    }
-
-    private static Side watch() {
-        return new Side(
-                "watch",
-                new IdsModernSessionCoordinator(
-                        new SecureRandom(),
-                        300,
-                        WATCH_D,
-                        PHONE_D,
-                        WATCH_C,
-                        PHONE_C,
-                        "00000000-0000-4000-8000-000000000002",
-                        true));
-    }
-
-    private static byte[] address(
-            int suffix) {
-        byte[] value =
-                new byte[16];
-        value[0] =
-                (byte) 0xfd;
-        value[1] =
-                0x74;
-        value[2] =
-                0x65;
-        value[3] =
-                0x72;
-        value[4] =
-                0x6d;
-        value[5] =
-                0x6e;
-        value[6] =
-                0x75;
-        value[7] =
-                0x73;
-        value[15] =
-                (byte) suffix;
-        return value;
-    }
-
-    private static void closeObserved(
-            List<ObservedEvent> events) {
-        for (ObservedEvent event :
-                events) {
-            event.close();
-        }
-        events.clear();
-    }
-
-    private static int countEvents(
-            IdsModernSessionCoordinator.Output output,
-            IdsModernSessionCoordinator.EventType type) {
-        int count = 0;
-        for (IdsModernSessionCoordinator.SessionEvent event :
-                output.events()) {
-            if (event.type == type) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    private static int protobufSentFlags(
-            IdsModernSessionCoordinator.Output output) {
-        for (IdsModernSessionCoordinator.SessionEvent event :
-                output.events()) {
-            if (event.type
-                    == IdsModernSessionCoordinator.EventType.PROTOBUF_SENT) {
-                return event.flags;
-            }
-        }
-        throw new AssertionError(
-                "PROTOBUF_SENT is absent");
-    }
-
-    private static void wipe(
-            byte[] value) {
-        if (value != null) {
-            Arrays.fill(
-                    value,
-                    (byte) 0);
-        }
-    }
-
-    private static final class Side
-            implements AutoCloseable {
-        final String name;
-        final IdsModernSessionCoordinator coordinator;
-
-        private Side(
-                String name,
-                IdsModernSessionCoordinator coordinator) {
-            this.name = name;
-            this.coordinator =
-                    coordinator;
-        }
-
-        @Override
-        public void close() {
-            coordinator.close();
-        }
-    }
-
-    private static final class Transit
-            implements AutoCloseable {
-        final Side source;
-        final Side target;
-        final OrdinaryIkeAuth.DataClass dataClass;
-        byte[] packet;
-        boolean closed;
-
-        private Transit(
-                Side source,
-                Side target,
-                OrdinaryIkeAuth.DataClass dataClass,
-                byte[] packet) {
-            this.source = source;
-            this.target = target;
-            this.dataClass =
-                    dataClass;
-            this.packet =
-                    packet.clone();
-        }
-
-        @Override
-        public void close() {
-            if (closed) {
-                return;
-            }
-            closed = true;
-            wipe(
-                    packet);
-            packet =
-                    new byte[0];
-        }
-    }
-
-    private static final class ObservedEvent
-            implements AutoCloseable {
-        final String owner;
-        final IdsModernSessionCoordinator.EventType type;
-        final IdsServiceConnectorCoordinator.EventType transportEvent;
-        final String topic;
-        final int command;
-        final long sequence;
-        final int flags;
-        final int protobufType;
-        final boolean response;
-        final String messageUuid;
-        final String peerResponseIdentifier;
-        final String outgoingResponseIdentifier;
-        byte[] payload;
-
-        private ObservedEvent(
-                String owner,
-                IdsModernSessionCoordinator.SessionEvent event) {
-            this.owner = owner;
-            type =
-                    event.type;
-            command = event.command;
-            transportEvent =
-                    event.transportEvent;
-            topic =
-                    event.topic;
-            sequence =
-                    event.sequence;
-            flags =
-                    event.flags;
-            protobufType =
-                    event.protobufType;
-            response =
-                    event.response;
-            messageUuid =
-                    event.messageUuid;
-            peerResponseIdentifier =
-                    event.peerResponseIdentifier;
-            outgoingResponseIdentifier =
-                    (event.type
-                            == IdsModernSessionCoordinator
-                            .EventType.PROTOBUF_RECEIVED
-                            && !event.response
-                            || event.type == IdsModernSessionCoordinator.EventType.DATA_RECEIVED
-                            && (event.flags & IdsSocketPairCodec.FLAG_EXPECTS_PEER_RESPONSE) != 0)
-                            ? event.outgoingResponseIdentifier()
-                            : null;
-            payload =
-                    event.payload();
-        }
-
-        @Override
-        public void close() {
-            wipe(
-                    payload);
-            payload =
-                    new byte[0];
-        }
-    }
-
-    private static final class PumpResult
-            implements AutoCloseable {
-        final List<ObservedEvent> events;
-        final List<OrdinaryIkeAuth.DataClass> dataClasses;
-
-        private PumpResult(
-                List<ObservedEvent> events,
-                List<OrdinaryIkeAuth.DataClass> dataClasses) {
-            this.events =
-                    new ArrayList<>(
-                            events);
-            this.dataClasses =
-                    List.copyOf(
-                            dataClasses);
-        }
-
-        int count(
-                String owner,
-                IdsModernSessionCoordinator.EventType type) {
-            int count = 0;
-            for (ObservedEvent event :
-                    events) {
-                if ((owner == null
-                        || owner.equals(
-                                event.owner))
-                        && type == event.type) {
-                    count++;
-                }
-            }
-            return count;
-        }
-
-        ObservedEvent first(
-                String owner,
-                IdsModernSessionCoordinator.EventType type,
-                String topic) {
-            for (ObservedEvent event :
-                    events) {
-                if ((owner == null
-                        || owner.equals(
-                                event.owner))
-                        && type == event.type
-                        && (topic == null
-                        || topic.equals(
-                                event.topic))) {
-                    return event;
-                }
-            }
-            throw new AssertionError(
-                    "Missing IDS event "
-                            + owner
-                            + "/"
-                            + type
-                            + "/"
-                            + topic);
-        }
-
-        boolean sawDataClass(
-                OrdinaryIkeAuth.DataClass dataClass) {
-            return dataClasses.contains(
-                    dataClass);
-        }
-
-        @Override
-        public void close() {
-            closeObserved(
-                    events);
-        }
     }
 }

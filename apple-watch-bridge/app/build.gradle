@@ -1,19 +1,27 @@
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
+
 plugins {
     id "com.android.application"
 }
 
+interface ExecOps {
+    @Inject ExecOperations getExecOperations()
+}
+
 android {
-    namespace "dev.applewatchandroid.bridge"
-    compileSdk 36
-    buildToolsVersion "36.1.0"
-    ndkVersion "28.2.13676358"
+    namespace = "dev.applewatchandroid.bridge"
+    compileSdk 37
+    buildToolsVersion "37.0.0"
+    ndkVersion = "28.2.13676358"
+    enableKotlin = false
 
     defaultConfig {
         applicationId "dev.applewatchandroid.bridge"
         minSdk 33
-        targetSdk 36
-        versionCode 629
-        versionName "0.2.429"
+        targetSdk 37
+        versionCode 631
+        versionName "0.2.431"
 
         testInstrumentationRunner "dev.applewatchandroid.bridge.HealthDefaultsInstrumentation"
     }
@@ -24,7 +32,7 @@ android {
         }
         release {
             // Local test artifact. Shared signing policy gates distribution builds.
-            signingConfig signingConfigs.debug
+            signingConfig = signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
         }
@@ -35,17 +43,22 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    testOptions { unitTests.returnDefaultValues = true }
+
     buildFeatures {
-        aidl false
-        buildConfig false
+        aidl = false
+        buildConfig = false
     }
 
     // Direct, aligned APK loading from the root HAL process; no mutable .so copy.
-    packaging { jniLibs { useLegacyPackaging = false } }
+    packaging {
+        jniLibs { useLegacyPackaging = false }
+        resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+    }
 
     lint {
-        abortOnError true
-        warningsAsErrors false
+        abortOnError = true
+        warningsAsErrors = false
     }
 }
 
@@ -53,6 +66,8 @@ apply from: rootProject.file("gradle/android-signing.gradle")
 
 def rustWorkspace = rootProject.projectDir.parentFile
 def quicJniOutput = layout.buildDirectory.dir("generated/quicJni")
+def ndkDirProvider = androidComponents.sdkComponents.ndkDirectory
+def execOps = objects.newInstance(ExecOps).execOperations
 tasks.register("buildReplicatorQuic") {
     inputs.property("rustFlags", providers.environmentVariable("RUSTFLAGS").getOrElse(""))
     inputs.property("encodedRustFlags", providers.environmentVariable("CARGO_ENCODED_RUSTFLAGS").getOrElse(""))
@@ -60,16 +75,35 @@ tasks.register("buildReplicatorQuic") {
     inputs.files(new File(rustWorkspace, "Cargo.toml"), new File(rustWorkspace, "Cargo.lock"))
     outputs.file(quicJniOutput.map { new File(it.asFile, "arm64-v8a/libwatch_replicator_quic.so") })
     doLast {
-        def hostTag = System.getProperty("os.name").toLowerCase().contains("mac") ? "darwin-x86_64" : "linux-x86_64"
-        def compiler = new File(android.sdkDirectory,
-            "ndk/${android.ndkVersion}/toolchains/llvm/prebuilt/${hostTag}/bin/aarch64-linux-android33-clang")
+        def osName = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT)
+        def isWindows = osName.contains("windows")
+        def hostTag = osName.contains("mac")
+            ? "darwin-x86_64"
+            : (isWindows ? "windows-x86_64" : "linux-x86_64")
+        def compilerBin = new File(ndkDirProvider.get().asFile,
+            "toolchains/llvm/prebuilt/${hostTag}/bin")
+        def compiler = new File(compilerBin,
+            isWindows ? "aarch64-linux-android33-clang.cmd" : "aarch64-linux-android33-clang")
+        def archiver = new File(compilerBin, isWindows ? "llvm-ar.exe" : "llvm-ar")
         if (!compiler.exists()) throw new GradleException("Android QUIC NDK compiler is missing: ${compiler}")
-        def cargo = providers.gradleProperty("cargoExecutable").getOrElse(
-            new File(System.getProperty("user.home"), ".cargo/bin/cargo").absolutePath)
-        exec {
+        if (!archiver.exists()) throw new GradleException("Android QUIC NDK archiver is missing: ${archiver}")
+        def defaultCargo = new File(System.getProperty("user.home"),
+            isWindows ? ".cargo/bin/cargo.exe" : ".cargo/bin/cargo").absolutePath
+        def cargo = providers.gradleProperty("cargoExecutable").getOrElse(defaultCargo)
+        execOps.exec {
             workingDir rustWorkspace
             environment "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", compiler.absolutePath
             environment "CC_aarch64_linux_android", compiler.absolutePath
+            environment "AR_aarch64_linux_android", archiver.absolutePath
+            if (isWindows) {
+                // clang on Windows can fail creating scratch files for ring's pregenerated
+                // assembly under NDK r28; keep intermediates beside the object files.
+                def existingCflags = System.getenv("CFLAGS_aarch64_linux_android")
+                environment "CFLAGS_aarch64_linux_android",
+                    existingCflags ? "${existingCflags} -save-temps=obj" : "-save-temps=obj"
+                environment "TMP", System.getProperty("java.io.tmpdir")
+                environment "TEMP", System.getProperty("java.io.tmpdir")
+            }
             commandLine cargo, "build", "--locked", "--release", "--target", "aarch64-linux-android", "-p", "watch-replicator-quic"
         }
         copy {
@@ -78,12 +112,51 @@ tasks.register("buildReplicatorQuic") {
         }
     }
 }
-android.sourceSets.main.jniLibs.srcDir(files(quicJniOutput).builtBy(tasks.named("buildReplicatorQuic")))
-tasks.named("preBuild").configure { dependsOn("buildReplicatorQuic") }
+// A prebuilt arm64 QUIC library (extracted from a release) avoids requiring
+// Rust and the NDK for a plain APK build.
+def prebuiltQuicJni = file("prebuilt-jni")
+if (new File(prebuiltQuicJni, "arm64-v8a/libwatch_replicator_quic.so").isFile()) {
+    android.sourceSets.main.jniLibs.srcDir(prebuiltQuicJni)
+} else {
+    android.sourceSets.main.jniLibs.srcDir(files(quicJniOutput).builtBy(tasks.named("buildReplicatorQuic")))
+    tasks.named("preBuild").configure { dependsOn("buildReplicatorQuic") }
+}
+
+// ContentResolver's abstract provider types are hidden from the public SDK.
+def clockStubs = tasks.register("compileClockStubs", JavaCompile) {
+    source fileTree("clock-stubs/src") { include "**/*.java" }
+    classpath = files(androidComponents.sdkComponents.bootClasspath)
+    destinationDirectory = layout.buildDirectory.dir("clock-stubs/classes")
+    options.release = 17
+}
+def clockStubsJar = tasks.register("clockStubsJar", Jar) {
+    from clockStubs
+    archiveFileName = "clock-stubs.jar"
+    destinationDirectory = layout.buildDirectory.dir("clock-stubs")
+}
+
+// System API TrustAgent declarations hidden from the public SDK.
+def trustStubs = tasks.register("compileTrustStubs", JavaCompile) {
+    source fileTree("trust-stubs/src") { include "**/*.java" }
+    classpath = files(androidComponents.sdkComponents.bootClasspath)
+    destinationDirectory = layout.buildDirectory.dir("trust-stubs/classes")
+    options.release = 17
+}
+def trustStubsJar = tasks.register("buildTrustStubs", Jar) {
+    from trustStubs
+    archiveFileName = "android-trust-stubs.jar"
+    destinationDirectory = layout.buildDirectory.dir("trust-stubs")
+}
 
 dependencies {
+    testImplementation "org.mockito:mockito-core:5.14.2"
+    compileOnly files(trustStubsJar)
+    testImplementation files(trustStubsJar)
+    compileOnly files(clockStubsJar)
     implementation project(":core")
+    implementation "androidx.media:media:1.8.0"
     implementation project(":hal")
+    testImplementation "junit:junit:4.13.2"
 }
 
 tasks.configureEach { task ->

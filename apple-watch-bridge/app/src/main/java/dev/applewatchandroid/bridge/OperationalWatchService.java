@@ -14,7 +14,6 @@ import android.content.pm.ServiceInfo;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.util.Base64;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -41,6 +40,23 @@ public final class OperationalWatchService extends Service implements Operationa
     private static final int NOTIFICATION = 1;
     private static final String COMPANION = "dev.applewatchandroid.companion.apple_watch_companion";
     private static volatile OperationalWatchService active;
+    private OperationalClockSync clocks;
+    private volatile boolean rootClockTransport;
+
+    static OperationalClockSync clockSync() {
+        var service = active;
+        return service == null || service.stopping ? null : service.clocks;
+    }
+
+    static boolean clockRootAvailable() {
+        var service = active;
+        return service != null && service.connected && service.rootClockTransport;
+    }
+
+    static void clockNotificationChanged(String packageName) {
+        var clockSync = clockSync();
+        if (clockSync != null) clockSync.notificationChanged(packageName);
+    }
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService sessionExecutor = Executors.newSingleThreadExecutor();
 
@@ -50,29 +66,301 @@ public final class OperationalWatchService extends Service implements Operationa
             TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(32));
     private final AtomicBoolean sessionRunning = new AtomicBoolean();
     private volatile boolean stopping;
+    private AndroidNowPlaying nowPlaying;
+    private volatile boolean supportsModernServices;
     private volatile boolean connected;
     private volatile Process rootProcess;
     private volatile BufferedWriter rootInput;
     private volatile java.util.UUID transportEpoch;
+    private WatchUnlockKeyPreflight unlockKeyPreflight;
+    private BluetoothWatchUnlockAuthenticator bluetoothUnlock;
     private BridgeIdentityStore identityStore;
     private OperationalHealthController health;
     private OperationalPhoneFinder phone;
+    private AndroidSmsSync sms;
+    private AndroidSmsSender smsSender;
+    private AndroidCallHistorySync callHistory;
+    private AndroidContactsSync contacts;
 
     private volatile String sessionPairing;
+    private volatile String sessionProductType;
+    private NotificationRelaySettings notificationSettings;
+    private WatchSettingsStore watchSettingsStore;
+    private final java.util.EnumMap<WatchSettingsCodec.Setting, Double> appliedWatchSettingTimestamps =
+            new java.util.EnumMap<>(WatchSettingsCodec.Setting.class);
+
+    private final BridgeIpcDispatcher.OnWatchSettingsListener watchSettingsListener = () -> {
+        WatchSettingsStore store = watchSettingsStore;
+        if (store == null) return;
+        java.util.Map<WatchSettingsCodec.Setting, WatchSettingsObservation.Value> observed =
+                BridgeIpcDispatcher.getInstance().watchSettings();
+        if (observed.isEmpty()) return;
+        java.util.EnumMap<WatchSettingsCodec.Setting, WatchSettingsObservation.Value> delta =
+                new java.util.EnumMap<>(WatchSettingsCodec.Setting.class);
+        synchronized (appliedWatchSettingTimestamps) {
+            for (var entry : observed.entrySet()) {
+                WatchSettingsCodec.Setting setting = entry.getKey();
+                WatchSettingsObservation.Value value = entry.getValue();
+                if (setting == null || value == null) continue;
+                double sourceTimestamp = value.sourceTimestamp();
+                if (Double.isFinite(sourceTimestamp)) {
+                    Double prevTs = appliedWatchSettingTimestamps.get(setting);
+                    if (prevTs != null && sourceTimestamp <= prevTs) continue;
+                    appliedWatchSettingTimestamps.put(setting, sourceTimestamp);
+                }
+                delta.put(setting, value);
+            }
+        }
+        if (delta.isEmpty()) return;
+        if (store.applyObservations(delta, System.currentTimeMillis())) {
+            CompanionBridgeService.notifyStateChanged();
+            log("WATCH SETTINGS persisted observed updates count=" + delta.size() + "; values logged=false.");
+        }
+    };
+
+    private final BridgeIpcDispatcher.OnNotificationSettingsListener notificationSettingsListener =
+            new BridgeIpcDispatcher.OnNotificationSettingsListener() {
+                @Override
+                public void onSetSectionInfoResponse() {
+                    AppleWatchNotificationListenerService.sectionInfoResponseObserved();
+                    log("WATCH SETTINGS: SetSectionInfoResponse observed; identifiers/content logged=false.");
+                }
+
+                @Override
+                public void onSectionRemoved(String sectionId) {
+                    NotificationRelaySettings settings = notificationSettings;
+                    if (settings == null || !settings.isKnownPackageForWatchSettings(sectionId)) {
+                        log("WATCH SETTINGS: RemoveSection ignored (unknown/disallowed section); identifiers/content logged=false.");
+                        return;
+                    }
+                    AppleWatchNotificationListenerService.onWatchSectionRemoved(sectionId);
+                    log("WATCH SETTINGS: RemoveSection cleared local sync cache; identifiers/content logged=false.");
+                }
+
+                @Override
+                public void onAlertLevelChanged(String sectionId, int level, boolean mirror) {
+                    NotificationRelaySettings settings = notificationSettings;
+                    if (settings == null || !settings.isKnownPackageForWatchSettings(sectionId)) {
+                        log("WATCH SETTINGS: alert level ignored (unknown/disallowed section); identifiers/content logged=false.");
+                        return;
+                    }
+                    NotificationRelaySettings.WatchSettingSnapshot snapshot = settings.setAppAlertLevel(sectionId, level);
+                    if (snapshot != null) {
+                        AppleWatchNotificationListenerService.onWatchSettingApplied(sectionId, snapshot);
+                        CompanionBridgeService.notifyStateChanged();
+                        log("WATCH SETTINGS: alert level applied level=" + level + " mirror=" + mirror
+                                + "; identifiers/content logged=false.");
+                    }
+                }
+
+                @Override
+                public void onGroupingChanged(String sectionId, int grouping) {
+                    NotificationRelaySettings settings = notificationSettings;
+                    if (settings == null || !settings.isKnownPackageForWatchSettings(sectionId)) {
+                        log("WATCH SETTINGS: grouping ignored (unknown/disallowed section); identifiers/content logged=false.");
+                        return;
+                    }
+                    NotificationRelaySettings.WatchSettingSnapshot snapshot = settings.setAppGrouping(sectionId, grouping);
+                    if (snapshot != null) {
+                        AppleWatchNotificationListenerService.onWatchSettingApplied(sectionId, snapshot);
+                        CompanionBridgeService.notifyStateChanged();
+                        log("WATCH SETTINGS: grouping applied grouping=" + grouping
+                                + "; identifiers/content logged=false.");
+                    }
+                }
+
+                @Override
+                public void onSoundChanged(String sectionId, int sound) {
+                    NotificationRelaySettings settings = notificationSettings;
+                    if (settings == null || !settings.isKnownPackageForWatchSettings(sectionId)) {
+                        log("WATCH SETTINGS: sound ignored (unknown/disallowed section); identifiers/content logged=false.");
+                        return;
+                    }
+                    boolean enabled = sound != BulletinDistributorCodec.SOUND_OFF;
+                    NotificationRelaySettings.WatchSettingSnapshot snapshot = settings.setAppSoundEnabled(sectionId, enabled);
+                    if (snapshot != null) {
+                        AppleWatchNotificationListenerService.onWatchSettingApplied(sectionId, snapshot);
+                        CompanionBridgeService.notifyStateChanged();
+                        log("WATCH SETTINGS: sound applied enabled=" + enabled
+                                + "; identifiers/content logged=false.");
+                    }
+                }
+
+                @Override
+                public void onCriticalAlertChanged(String sectionId, int criticalAlertSetting) {
+                    log("WATCH SETTINGS: critical alert observed setting=" + criticalAlertSetting
+                            + "; identifiers/content logged=false.");
+                }
+            };
+
     static String currentPairing() {
         OperationalWatchService service = active;
         return service != null && service.connected ? service.sessionPairing : null;
     }
+
+    /** Returns the paired Watch {@code productType} (e.g. {@code Watch7,5}), or {@code null} for default fallback. */
+    static String pairedWatchProductType() {
+        OperationalWatchService service = active;
+        if (service != null) {
+            String live = service.health != null ? service.health.observedProductType() : null;
+            if (live != null && !live.isBlank()) {
+                return live;
+            }
+            String fromRecord = service.sessionProductType;
+            if (fromRecord != null && !fromRecord.isBlank()) {
+                return fromRecord;
+            }
+        }
+        String cached = CompanionSessionState.snapshot().getString("productType");
+        return (cached != null && !cached.isBlank()) ? cached : null;
+    }
     private int failures;
+    /**
+     * Set when the root shared-HCI host reported that this device cannot share
+     * the controller (AIDL HAL, HIDL 1.0 only, or owner override). Kept for the
+     * service lifetime so Bluetooth-ON reconnects do not relaunch the probe.
+     */
+    private volatile String rootSharedHciUnavailable;
     private boolean initialWifiRequested;
     private final Runnable reconnect = this::startSession;
+    private final ReconnectSyncGate reconnectGate = new ReconnectSyncGate();
+    private final Runnable readySync = this::synchronizeAfterReady;
+
+    private void synchronizeAfterReady() {
+        java.util.UUID epoch = transportEpoch;
+        if (stopping || !connected || epoch == null) return;
+        contacts.refresh();
+        callHistory.refresh();
+        sms.refresh();
+        if (reconnectGate.due("device-about", sessionPairing, android.os.SystemClock.elapsedRealtime(),
+                ReconnectSyncGate.DEVICE_ABOUT_INTERVAL_MS)) {
+            sendCommand("REQUEST_DEVICE_ABOUT", java.util.UUID.randomUUID(), epoch);
+        }
+    }
+
+    static void refreshContacts() {
+        OperationalWatchService service = active;
+        if (service != null && !service.stopping) service.main.post(service.contacts::refresh);
+    }
+
+    static void refreshCallHistory() {
+        OperationalWatchService service = active;
+        if (service != null && !service.stopping) service.main.post(service.callHistory::refresh);
+    }
+
+    static void refreshSms() {
+        OperationalWatchService service = active;
+        if (service != null && !service.stopping) service.main.post(service.sms::refresh);
+    }
+
+    static void flushSmsResults() {
+        OperationalWatchService service = active;
+        if (service != null && !service.stopping) service.main.post(service.smsSender::flush);
+    }
+
+    static void refreshMedia() {
+        OperationalWatchService service = active;
+        if (service != null && service.nowPlaying != null) {
+            boolean enabled = service.supportsModernServices && new NotificationRelaySettings(service).nowPlayingEnabled();
+            service.nowPlaying.transport(enabled && AppleWatchNotificationListenerService.listenerConnected() ? readyEpoch() : null);
+        }
+    }
+
+    static void refreshCounterparts() {
+        OperationalWatchService service = active;
+        var epoch = readyEpoch();
+        if (service == null || epoch == null || !service.supportsModernServices) return;
+        boolean enabled = new NotificationRelaySettings(service).weatherMapsCompass();
+        sendCommand(enabled ? WeatherCompanionCatalog.COMMAND : WeatherCompanionCatalog.DISABLE,
+                java.util.UUID.randomUUID(), epoch);
+    }
+
+    static boolean shouldAutoSyncInitialWifi(boolean rootTransport, boolean hasSavedCredentials) {
+        return rootTransport || hasSavedCredentials;
+    }
 
     static boolean isRunning() { return active != null && !active.stopping; }
     static boolean hasOwner() { return active != null; }
+    static boolean nativeUnlockProbeReady() {
+        var service=active;return service!=null && !service.stopping && service.connected && service.transportEpoch!=null;
+    }
+    private void updateUnlockAuthenticator() {
+        if(bluetoothUnlock!=null) { bluetoothUnlock.cancelAuthorization();bluetoothUnlock.clearPhoneUnlocked(); }
+        bluetoothUnlock=null;
+        if (active != null && active != this) return;
+        AndroidWatchUnlockAgent.authenticator(null);
+        if(!connected || stopping || transportEpoch==null)return;
+        try {
+            bluetoothUnlock=new BluetoothWatchUnlockAuthenticator(this,AndroidWatchUnlockAgent.userId());
+            AndroidWatchUnlockAgent.authenticator(bluetoothUnlock);
+        }catch(Exception unavailable) { log("WATCH UNLOCK native enrollment unavailable; authorizationGranted=false; valuesLogged=false."); }
+    }
+    static void checkBluetoothUnlock(java.util.function.Consumer<android.os.Bundle> callback) {
+        var service=active;
+        if(service==null || service.stopping) {
+            var result=new android.os.Bundle();result.putString("code","WATCH_DISCONNECTED");callback.accept(result);return;
+        }
+        service.main.post(()-> {
+            if(service.bluetoothUnlock==null)service.updateUnlockAuthenticator();
+            if(service.bluetoothUnlock==null) {
+                var result=new android.os.Bundle();result.putString("code","WATCH_ENROLLMENT_UNAVAILABLE");callback.accept(result);
+            }else service.bluetoothUnlock.check(callback);
+        });
+    }
+    static void cancelBluetoothUnlockCheck() {
+        var service=active;
+        if(service!=null)service.main.post(()-> { if(service.bluetoothUnlock!=null)service.bluetoothUnlock.cancelCheck(); });
+    }
+    static boolean resetWatchUnlockEnrollment(Context context) {
+        if(context==null)return false;
+        AndroidWatchUnlockAgent.enabled(context,false);
+        String pair=currentPairing();
+        if(pair==null) {
+            pair=context.getSharedPreferences("watch_operating_mode",Context.MODE_PRIVATE)
+                    .getString("owner_confirmed_pairing",null);
+        }
+        boolean cleared=false;
+        if(pair!=null) {
+            try {
+                WatchUnlockKeyStore.forget(context,java.util.UUID.fromString(pair));
+                cleared=true;
+            } catch(Exception ignored) { }
+        }
+        var service=active;
+        if(service!=null)service.main.post(service::updateUnlockAuthenticator);
+        return cleared;
+    }
+    static void enrollWatch(java.util.function.Consumer<android.os.Bundle> callback) {
+        var service = active;
+        if (service == null || !service.connected || service.stopping) {
+            var result = new android.os.Bundle();
+            result.putString("code", "WATCH_DISCONNECTED");
+            callback.accept(result);
+            return;
+        }
+        if (service.unlockKeyPreflight == null) service.unlockKeyPreflight = new WatchUnlockKeyPreflight(service);
+        service.unlockKeyPreflight.start(result -> {
+            if (result.getBoolean("nativePairingSaved")) service.updateUnlockAuthenticator();
+            callback.accept(result);
+        });
+    }
+    static boolean requestUnlockWake(java.util.UUID epoch,long deadline) {
+        var service=active;
+        return service!=null && service.enqueueCommand(WatchUnlockSession.WAKE_COMMAND,java.util.UUID.randomUUID(),epoch,deadline);
+    }
+
+    static void logUnlockAndroid(String message) {
+        var service=active;
+        if(service!=null)service.log("WATCH UNLOCK Android "+message+"; valuesLogged=false.");
+    }
     static boolean isConnected() { return active != null && active.connected; }
     static java.util.UUID readyEpoch() {
         OperationalWatchService service = active;
         return service != null && service.connected ? service.transportEpoch : null;
+    }
+    static java.util.UUID modernReadyEpoch() {
+        OperationalWatchService service = active;
+        return service != null && service.connected && service.supportsModernServices ? service.transportEpoch : null;
     }
     static void start(Context context) {
         context.startForegroundService(new Intent(context, OperationalWatchService.class).setAction(ACTION_START));
@@ -94,6 +382,34 @@ public final class OperationalWatchService extends Service implements Operationa
         OperationalWatchService service = active;
         return expectedEpoch != null && service != null && service.enqueueCommand(command, requestId, expectedEpoch);
     }
+    static OperationalHealthController.PullOutcome pullHealth() {
+        OperationalWatchService service = active;
+        return service != null && service.health != null
+                ? service.health.requestHealthPullStatus()
+                : OperationalHealthController.PullOutcome.UNAVAILABLE;
+    }
+    static String healthHistoryStatus() {
+        OperationalWatchService service = active;
+        return service != null && service.health != null ? service.health.historyStatus() : "IDLE";
+    }
+    static OperationalHealthController.PullOutcome backfillHealthHistory() {
+        OperationalWatchService service = active;
+        return service != null && service.health != null
+                ? service.health.requestHistoryBackfill()
+                : OperationalHealthController.PullOutcome.UNAVAILABLE;
+    }
+    static boolean startLiveHeartRate() {
+        OperationalWatchService service = active;
+        return service != null && service.health != null && service.health.startLiveHeartRate();
+    }
+    static void stopLiveHeartRate() {
+        OperationalWatchService service = active;
+        if (service != null && service.health != null) service.health.stopLiveHeartRate();
+    }
+    static boolean triggerHeartRateMeasurement() {
+        OperationalWatchService service = active;
+        return service != null && service.health != null && service.health.triggerHeartRateMeasurement();
+    }
 
     private boolean enqueueCommand(String command) {
         return enqueueCommand(command, java.util.UUID.randomUUID());
@@ -102,20 +418,23 @@ public final class OperationalWatchService extends Service implements Operationa
         return enqueueCommand(command, requestId, null);
     }
     private boolean enqueueCommand(String command, java.util.UUID requestId, java.util.UUID expectedEpoch) {
+        return enqueueCommand(command, requestId, expectedEpoch, BridgeClock.elapsedRealtime() + 60_000);
+    }
+    private boolean enqueueCommand(String command, java.util.UUID requestId, java.util.UUID expectedEpoch, long deadline) {
         if (stopping || !connected || !OperationalCommandPolicy.isAllowed(command)) return false;
         BufferedWriter sessionInput = rootInput;
         java.util.UUID epoch = transportEpoch;
         if (epoch == null || sessionInput == null || requestId == null) return false;
         if (expectedEpoch != null && !expectedEpoch.equals(epoch)) return false;
         BridgeCommandCodec.Request request = new BridgeCommandCodec.Request(requestId, epoch,
-                SystemClock.elapsedRealtime() + 60_000, command);
+                deadline, command);
         try {
             commandExecutor.execute(() -> {
                 byte[] frame = BridgeCommandCodec.encode(request);
                 try {
                     synchronized (sessionInput) {
                         if (stopping || !connected || rootInput != sessionInput || !epoch.equals(transportEpoch)
-                                || SystemClock.elapsedRealtime() >= request.deadlineMs()) {
+                                || BridgeClock.elapsedRealtime() >= request.deadlineMs()) {
                             operationStatus(new BridgeCommandCodec.Status(requestId, epoch, BridgeCommandCodec.Stage.EXPIRED));
                             return;
                         }
@@ -145,29 +464,6 @@ public final class OperationalWatchService extends Service implements Operationa
             } else if ("dev.applewatchandroid.bridge.ACTION_SET_ACTIVE_FACE".equals(intent.getAction())) {
                 String face = intent.getStringExtra("faceId");
                 if (!enqueueCommand("SET_ACTIVE_FACE:" + (face == null ? "" : face))) log("Face command rejected.");
-            } else if ("dev.applewatchandroid.bridge.ACTION_REMOVE_NOTIFICATION".equals(intent.getAction())) {
-                String publisher = intent.getStringExtra("publisherId"), record = intent.getStringExtra("recordId"),
-                        section = intent.getStringExtra("sectionId");
-                if (publisher == null || publisher.isBlank() || record == null || record.isBlank()
-                        || section == null || section.isBlank()) return;
-                byte[] payload = new BulletinDistributorCodec.RemoveBulletinRequest(publisher, record, section).encode();
-                try {
-                    if (!enqueueCommand("REMOVE_BULLETIN:" + Base64.encodeToString(payload, Base64.NO_WRAP))) {
-                        log("Bulletin removal rejected; native removal unconfirmed.");
-                    }
-                } finally { wipe(payload); }
-            } else if ("dev.applewatchandroid.bridge.ACTION_SEND_NOTIFICATION".equals(intent.getAction())) {
-                byte[] payload = BridgeIpcDispatcher.getInstance().createBulletinPayload(
-                        text(intent, "title", "Alert"), text(intent, "message", ""),
-                        text(intent, "sectionId", "com.apple.MobileSMS"),
-                        text(intent, "sectionDisplayName", "Messages"), true,
-                        intent.getStringExtra("publisherId"), intent.getStringExtra("recordId"),
-                        intent.getStringExtra("replyToken"), intent.getStringExtra("replyActionId"));
-                try {
-                    if (!enqueueCommand("SEND_BULLETIN:" + Base64.encodeToString(payload, Base64.NO_WRAP))) {
-                        log("Bulletin rejected; delivery unconfirmed.");
-                    }
-                } finally { wipe(payload); }
             }
         }
     };
@@ -178,7 +474,17 @@ public final class OperationalWatchService extends Service implements Operationa
                 getString(R.string.reply), getString(R.string.send));
         active = this;
         identityStore = new BridgeIdentityStore(this, this::log);
+        notificationSettings = new NotificationRelaySettings(this);
+        watchSettingsStore = new WatchSettingsStore(this);
+        BridgeIpcDispatcher.getInstance().addNotificationSettingsListener(notificationSettingsListener);
+        BridgeIpcDispatcher.getInstance().addWatchSettingsListener(watchSettingsListener);
+        nowPlaying = new AndroidNowPlaying(this);
         health = new OperationalHealthController(this);
+        sms = new AndroidSmsSync(this);
+        smsSender = new AndroidSmsSender(this);
+        callHistory = new AndroidCallHistorySync(this);
+        contacts = new AndroidContactsSync(this);
+        clocks = new OperationalClockSync(this);
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,
                 getString(R.string.apple_watch_connection), NotificationManager.IMPORTANCE_LOW));
@@ -189,8 +495,6 @@ public final class OperationalWatchService extends Service implements Operationa
         IntentFilter filter = new IntentFilter();
         filter.addAction("dev.applewatchandroid.bridge.ACTION_PING_WATCH");
         filter.addAction("dev.applewatchandroid.bridge.ACTION_SET_ACTIVE_FACE");
-        filter.addAction("dev.applewatchandroid.bridge.ACTION_SEND_NOTIFICATION");
-        filter.addAction("dev.applewatchandroid.bridge.ACTION_REMOVE_NOTIFICATION");
         filter.addAction("dev.applewatchandroid.bridge.ACTION_STOP_BRIDGE");
         // Same-app notification listener works even with no Activity. Companion authorization
         // will use a separate structured IPC boundary, not unrestricted raw commands.
@@ -237,8 +541,15 @@ public final class OperationalWatchService extends Service implements Operationa
             stopSelf();
             return START_NOT_STICKY;
         }
-        startForeground(NOTIFICATION, notification(getString(R.string.connecting)),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+        try {
+            startForeground(NOTIFICATION, notification(getString(R.string.connecting)),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+        } catch (IllegalStateException | SecurityException unavailable) {
+            // Preserve operational_service_enabled so opening Companion or a subsequent event can retry.
+            log("OPERATIONAL foreground start unavailable: " + unavailable.getClass().getSimpleName());
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         CompanionSessionState.connection("CONNECTING");
         CompanionSessionState.refreshIdentity(this);
         if (!getSharedPreferences("watch_operating_mode", MODE_PRIVATE).edit()
@@ -256,12 +567,30 @@ public final class OperationalWatchService extends Service implements Operationa
     }
 
     private void publishState(String state, boolean ready) {
-        if (!ready) { health.disconnect();transportEpoch = null; }
+        if (!ready) {
+            health.disconnect();
+            transportEpoch = null;
+            CompanionSessionState.softwareUpdate(null);
+            synchronized (appliedWatchSettingTimestamps) {
+                appliedWatchSettingTimestamps.clear();
+            }
+        }
         connected = ready;
-        AppleWatchNotificationListenerService.transportState(ready ? transportEpoch : null);
+        if (nowPlaying != null) refreshMedia();
+        AppleWatchNotificationListenerService.transportState(ready && supportsModernServices ? transportEpoch : null);
+        BridgeInCallService.transport(this, ready ? transportEpoch : null);
         CompanionSessionState.connection(ready ? "CONNECTED" : stopping ? "STOPPING" : "CONNECTING");
         BridgeIpcDispatcher.getInstance().updateConnectionState(ready, "Apple Watch");
+        java.util.UUID stateEpoch = transportEpoch;
         main.post(() -> {
+            main.removeCallbacks(readySync);
+            if (ready && stateEpoch != null && stateEpoch.equals(transportEpoch)) {
+                smsSender.connected();
+                main.postDelayed(readySync, ReconnectSyncGate.SETTLE_MS);
+            }
+            if (!ready && unlockKeyPreflight != null) unlockKeyPreflight.disconnected();
+            updateUnlockAuthenticator();
+            if (clocks != null) clocks.transportState(ready && connected, rootClockTransport);
             if (!ready && phone != null) phone.stop("transport disconnected");
             if (!stopping) getSystemService(NotificationManager.class).notify(NOTIFICATION, notification(state));
             sendBroadcast(new Intent(UI_EVENT).setPackage(getPackageName())
@@ -283,7 +612,10 @@ public final class OperationalWatchService extends Service implements Operationa
         byte[] publicKeys = null;
         byte[] plaintext = null;
         CarPlayBluetoothHandoffClient handoff = null;
+        android.os.ParcelFileDescriptor sharedHciFd = null;
         boolean handoffMayBePrepared = false;
+        boolean transientBluetoothTransition = false;
+        boolean rootShared = false;
         boolean resumed = false;
         boolean retry = false;
         boolean ready = false;
@@ -293,44 +625,89 @@ public final class OperationalWatchService extends Service implements Operationa
             if (pairing == null) throw new IOException(getString(R.string.no_confirmed_activated_pair));
             plaintext = identityStore.restorePlaintext();
             PairingSessionRecord record = PairingSessionRecord.parse(plaintext);
-            try { OperationalSessionPolicy.requireMatchingActivatedPair(record, pairing); }
-            finally { record.destroy(); }
+            try {
+                OperationalSessionPolicy.requireMatchingActivatedPair(record, pairing);
+                supportsModernServices = record.idsLinkKind() != dev.applewatchandroid.bridge.spi.IdsLinkKind.IDS_BT_LINK;
+                sessionProductType = record.peerProductType();
+            } finally { record.destroy(); }
             publicKeys = identityStore.publicBundle();
             byte[] bound = IdsMessageProtectionIdentity.bindPublicBundle(publicKeys, identityStore.idsIdentifier());
             wipe(publicKeys);
             publicKeys = bound;
             localIdentity = identityStore.localIdentity();
-            BluetoothManager manager = getSystemService(BluetoothManager.class);
-            BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
-            if (adapter == null) throw new IOException("Bluetooth adapter unavailable");
-            int adapterState = adapter.getState();
-            CarPlayBluetoothHandoffClient.Status status = CarPlayBluetoothHandoffClient.Status.unavailable();
-            if (adapterState == BluetoothAdapter.STATE_ON) {
-                handoff = new CarPlayBluetoothHandoffClient(getContentResolver());
-                status = handoff.status();
+            // No-root modes: prefer an attached USB Bluetooth adapter, then a
+            // native system shared HCI mux (stock Bluetooth stays ON, no root).
+            String usbAdapter = UsbBluetoothAccess.attached(this)
+                    ? UsbBluetoothAccess.requireAdapter(this, this::log) : null;
+            sharedHciFd = usbAdapter == null
+                    ? SharedHciAccess.tryOpen(this, this::log) : null;
+            String transportKind;
+            if (usbAdapter != null || sharedHciFd != null) {
+                if (stopping) return;
+                publishState(getString(R.string.connecting), false);
+                String[] hostArgs = new String[]{"--acknowledge-target", HalHostArguments.TARGET,
+                        "--operational-pairing", pairing};
+                if (usbAdapter != null) {
+                    transportKind = "USB HCI";
+                    process = UsbHostProcess.start(this, hostArgs, usbAdapter);
+                } else {
+                    transportKind = "shared HCI";
+                    android.os.ParcelFileDescriptor fdToTransfer = sharedHciFd;
+                    sharedHciFd = null;
+                    process = UsbHostProcess.startSharedHci(this, hostArgs, fdToTransfer);
+                }
+            } else {
+                transportKind = "root";
+                BluetoothManager manager = getSystemService(BluetoothManager.class);
+                BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+                if (adapter == null) throw new IOException("Bluetooth adapter unavailable");
+                int adapterState = adapter.getState();
+                transientBluetoothTransition = adapterState == BluetoothAdapter.STATE_TURNING_ON
+                        || adapterState == BluetoothAdapter.STATE_TURNING_OFF;
+                CarPlayBluetoothHandoffClient.Status status = CarPlayBluetoothHandoffClient.Status.unavailable();
+                if (adapterState == BluetoothAdapter.STATE_ON) {
+                    handoff = new CarPlayBluetoothHandoffClient(getContentResolver());
+                    status = handoff.status();
+                }
+                CarPlayHandoffDecision.Mode mode = CarPlayHandoffDecision.decide(
+                        adapterState == BluetoothAdapter.STATE_OFF, adapterState == BluetoothAdapter.STATE_ON,
+                        status.available, status.wifiReady, status.vehicleMediaActive, status.prepared);
+                // Rooted coexistence: with Android Bluetooth ON and no CarPlay lease, the
+                // shared-HCI backend keeps the phone's Bluetooth up. Devices that cannot
+                // share (reported once by the root probe) keep the exclusive backend,
+                // which needs Bluetooth OFF.
+                rootShared = mode == CarPlayHandoffDecision.Mode.REFUSE
+                        && adapterState == BluetoothAdapter.STATE_ON
+                        && rootSharedHciUnavailable == null;
+                if (mode == CarPlayHandoffDecision.Mode.REFUSE && !rootShared) {
+                    throw new IOException(rootSharedHciUnavailable != null
+                            ? "Turn Bluetooth off to connect: shared HCI is unavailable ("
+                                    + rootSharedHciUnavailable + ")"
+                            : "Bluetooth/CarPlay readiness gate refused startup");
+                }
+                boolean cooperative = mode == CarPlayHandoffDecision.Mode.COOPERATIVE_CARPLAY;
+                if (cooperative) {
+                    handoffMayBePrepared = true;
+                    CarPlayBluetoothHandoffClient.Status prepared = handoff.prepare();
+                    if (!prepared.available || !prepared.ready || !prepared.prepared) throw new IOException("CarPlay preparation failed");
+                }
+                if (stopping) return;
+                publishState(getString(R.string.connecting), false);
+                String entry = rootShared ? "RootBluetoothSharedHost"
+                        : cooperative ? "RootBluetoothCarPlayLease" : "RootBluetoothHalHost";
+                if (rootShared) transportKind = "root shared HCI";
+                String command = "CLASSPATH=" + shellQuote(getApplicationInfo().sourceDir)
+                        + " app_process " + shellQuote("-Dwatch.native.quic.path="
+                            + getApplicationInfo().sourceDir + "!/lib/arm64-v8a/libwatch_replicator_quic.so")
+                        + " /system/bin dev.applewatchandroid.bridge." + entry
+                        + " --acknowledge-target " + HalHostArguments.TARGET
+                        + " --operational-pairing " + shellQuote(pairing);
+                process = new ProcessBuilder(RootShellCommand.arguments(command)).redirectErrorStream(true).start();
             }
-            CarPlayHandoffDecision.Mode mode = CarPlayHandoffDecision.decide(
-                    adapterState == BluetoothAdapter.STATE_OFF, adapterState == BluetoothAdapter.STATE_ON,
-                    status.available, status.wifiReady, status.vehicleMediaActive, status.prepared);
-            if (mode == CarPlayHandoffDecision.Mode.REFUSE) throw new IOException("Bluetooth/CarPlay readiness gate refused startup");
-            boolean cooperative = mode == CarPlayHandoffDecision.Mode.COOPERATIVE_CARPLAY;
-            if (cooperative) {
-                handoffMayBePrepared = true;
-                CarPlayBluetoothHandoffClient.Status prepared = handoff.prepare();
-                if (!prepared.available || !prepared.ready || !prepared.prepared) throw new IOException("CarPlay preparation failed");
-            }
-            if (stopping) return;
-            publishState(getString(R.string.connecting), false);
-            String entry = cooperative ? "RootBluetoothCarPlayLease" : "RootBluetoothHalHost";
-            String command = "CLASSPATH=" + shellQuote(getApplicationInfo().sourceDir)
-                    + " app_process " + shellQuote("-Dwatch.native.quic.path="
-                        + getApplicationInfo().sourceDir + "!/lib/arm64-v8a/libwatch_replicator_quic.so")
-                    + " /system/bin dev.applewatchandroid.bridge." + entry
-                    + " --acknowledge-target CPH2653 --operational-pairing " + shellQuote(pairing);
-            process = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
+            rootClockTransport = transportKind.startsWith("root");
             rootProcess = process;
             rootInput = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
-            // All credentials are validated before starting root; no missing-record fresh fallback.
+            // All credentials are validated before starting the host; no missing-record fresh fallback.
             writeEncoded("LOCAL_IDENTITY_V1:", localIdentity);
             writeEncoded("LOCAL_IDS_PUBLIC_KEYS_V1:", publicKeys);
             writeEncoded("RESTORED_PAIRING_SESSION_V2:", plaintext);
@@ -338,7 +715,8 @@ public final class OperationalWatchService extends Service implements Operationa
             wipe(localIdentity); localIdentity = null;
             wipe(publicKeys); publicKeys = null;
             if (stopping) writeLine("STOP");
-            log("OPERATIONAL SERVICE root started; setup=false; activation=false; freshPairing=false.");
+            log("OPERATIONAL SERVICE " + transportKind
+                    + " started; setup=false; activation=false; freshPairing=false.");
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
@@ -353,6 +731,13 @@ public final class OperationalWatchService extends Service implements Operationa
                         log("OPERATIONAL unexpected new bond refused; existing keys retained.");
                     } else if (line.startsWith(FindMyPhoneIpcCodec.REQUEST_PREFIX)) {
                         phone.handlePhonePingRequest(line.substring(FindMyPhoneIpcCodec.REQUEST_PREFIX.length()));
+                    } else if (line.startsWith(NativeNearbyGattProbeWire.EVENT)) {
+                        String event = line;
+                        var epoch = transportEpoch;
+                        main.post(() -> {
+                            if (epoch != null && epoch.equals(transportEpoch) && bluetoothUnlock != null)
+                                bluetoothUnlock.receive(event);
+                        });
                     } else if (line.startsWith(HealthDataEventCodec.PREFIX)) {
                         health.handleHealthData(line.substring(HealthDataEventCodec.PREFIX.length()));
                     } else if (line.startsWith(HealthPeerIdentityCodec.PREFIX)) {
@@ -361,6 +746,48 @@ public final class OperationalWatchService extends Service implements Operationa
                         health.handleHealthSendStatus(line.substring(HealthOutboundIpcCodec.STATUS_PREFIX.length()));
                     } else if(line.startsWith(HealthRegistryObservationCodec.PREFIX)) {
                         health.handleHealthRegistryObservation(line.substring(HealthRegistryObservationCodec.PREFIX.length()));
+                        String observedProduct = health.observedProductType();
+                        if (observedProduct != null && !observedProduct.isBlank()) {
+                            sessionProductType = observedProduct;
+                        }
+                    } else if (line.startsWith(SoftwareUpdateSession.PREFIX)) {
+                        try {
+                            String json = line.substring(SoftwareUpdateSession.PREFIX.length());
+                            Object value = BoundedJson.decode(json.getBytes(java.nio.charset.StandardCharsets.UTF_8), 8192);
+                            if (!ready || active != this || !connected || transportEpoch == null
+                                    || !(value instanceof java.util.Map<?, ?> observation)
+                                    || !pairing.equals(observation.get("pairId"))
+                                    || !transportEpoch.toString().equals(observation.get("epoch")))
+                                throw new IllegalArgumentException("Foreign update observation");
+                            CompanionSessionState.softwareUpdate(json);
+                        } catch (IllegalArgumentException invalid) { log("SOFTWARE UPDATE IPC rejected; values logged=false."); }
+                    } else if (line.startsWith(WatchHardwareProperties.PREFIX)) {
+                        try {
+                            if (!ready || active != this || !connected || transportEpoch == null) {
+                                throw new IllegalArgumentException("Hardware properties outside ready epoch");
+                            }
+                            WatchHardwareProperties.Properties props = WatchHardwareProperties.decodeJson(
+                                    line.substring(WatchHardwareProperties.PREFIX.length()));
+                            BridgeIpcDispatcher.getInstance().observeWatchDeviceProperties(props);
+                        } catch (IllegalArgumentException invalid) {
+                            log("WATCH DEVICE PROPERTIES IPC rejected; values logged=false.");
+                        }
+                    } else if (line.startsWith(SysdiagnoseArchiveInventory.IPC_PREFIX)) {
+                        try {
+                            if (!ready || active != this || !connected || transportEpoch == null) {
+                                throw new IllegalArgumentException("Sysdiagnose inventory outside ready epoch");
+                            }
+                            SysdiagnoseArchiveInventory.Snapshot snapshot = SysdiagnoseArchiveInventory.decodeIpcJson(
+                                    line.substring(SysdiagnoseArchiveInventory.IPC_PREFIX.length()));
+                            BridgeIpcDispatcher.getInstance().observeSysdiagnoseInventory(snapshot);
+                        } catch (IllegalArgumentException invalid) {
+                            log("SYSDIAGNOSE INVENTORY IPC rejected; names logged=false.");
+                        }
+                    } else if (line.equals(WorldClockSourceIpc.PREFERENCES_CHANGED)) {
+                        var epoch = transportEpoch;
+                        if (ready && rootClockTransport && epoch != null) main.post(() -> {
+                            if (active == this && connected && epoch.equals(transportEpoch)) clocks.timerSourceChanged();
+                        });
                     } else if (line.startsWith(BridgeApplicationEventCodec.PREFIX)) {
                         handleApplicationEvent(line.substring(BridgeApplicationEventCodec.PREFIX.length()));
                     } else if (line.startsWith(MonogramMirrorIpcCodec.PREFIX)) {
@@ -428,11 +855,20 @@ public final class OperationalWatchService extends Service implements Operationa
                             ready = true;
                             failures = 0;
                             publishState(getString(R.string.watch_connected), true);
-                            health.replayHealthInbox();
+                            // Inbox replay runs once in health.handleHealthPeerIdentity() once the
+                            // peer Class-A key is bound, avoiding duplicate replay storms on connect.
+                            refreshCounterparts();
                             sendCommand("REQUEST_DEVICE_ABOUT", java.util.UUID.randomUUID(), transportEpoch);
                             if (!initialWifiRequested) {
-                                initialWifiRequested = sendCommand(WifiNetworkSyncCodec.COMMAND, java.util.UUID.randomUUID(), transportEpoch);
-                                log("WIFI initial synchronization queued=" + initialWifiRequested + "; Watch network application unconfirmed.");
+                                if (shouldAutoSyncInitialWifi(rootClockTransport,
+                                        BridgeWifiCredentialStore.hasSavedCredentials(this))) {
+                                    initialWifiRequested = sendCommand(WifiNetworkSyncCodec.COMMAND,
+                                            java.util.UUID.randomUUID(), transportEpoch);
+                                    log("WIFI initial synchronization queued=" + initialWifiRequested
+                                            + "; Watch network application unconfirmed.");
+                                } else {
+                                    log("WIFI initial synchronization skipped (no saved Wi-Fi credentials).");
+                                }
                             }
                         } catch (IllegalArgumentException invalid) {
                             publishState(getString(R.string.invalid_transport_state), false);
@@ -444,20 +880,35 @@ public final class OperationalWatchService extends Service implements Operationa
                     } else if (line.startsWith("ACTIVATION-CHALLENGE-V1:") || line.startsWith("ACTIVATION-ALERT-V1:")) {
                         log("OPERATIONAL unexpected setup/activation event; stopping without new pairing.");
                         writeLine("STOP");
+                    } else if (line.startsWith(SHARED_HCI_UNAVAILABLE)) {
+                        rootSharedHciUnavailable = sharedHciReason(line);
+                        log("OPERATIONAL shared HCI unavailable: " + rootSharedHciUnavailable
+                                + "; exclusive mode requires Bluetooth OFF.");
                     } else {
                         log(line);
                     }
                 }
             }
             int exit = process.waitFor();
+            if (rootShared && exit == SHARED_HCI_EXIT_UNAVAILABLE && rootSharedHciUnavailable == null) {
+                rootSharedHciUnavailable = "probe refused";
+            }
             log("OPERATIONAL SERVICE root exited=" + exit + "; setup success inferred=false.");
-            retry = !stopping;
+            retry = !stopping && !(rootShared && rootSharedHciUnavailable != null);
         } catch (Exception error) {
             log("OPERATIONAL SERVICE error: " + error.getClass().getSimpleName() + ": " + safeMessage(error));
+            // The shared host may refuse before reading its input, so the credential write fails.
+            if (rootShared && process != null && sharedHostRefused(process)) {
+                if (rootSharedHciUnavailable == null) rootSharedHciUnavailable = "probe refused";
+                log("OPERATIONAL shared HCI unavailable; exclusive mode requires Bluetooth OFF.");
+            }
             // Configuration/Keystore/pair validation errors require explicit user correction;
-            // only an already started transport is eligible for automatic reconnect.
-            retry = !stopping && process != null;
+            // only an already started transport (or transient boot-time BT state transition) retries.
+            retry = !stopping && ((process != null && !(rootShared && rootSharedHciUnavailable != null))
+                    || (transientBluetoothTransition && failures < 4));
         } finally {
+            SharedHciAccess.closeQuietly(sharedHciFd);
+            sharedHciFd = null;
             wipe(localIdentity); wipe(publicKeys); wipe(plaintext);
             if (rootProcess == process) {
                 rootInput = null;
@@ -478,9 +929,29 @@ public final class OperationalWatchService extends Service implements Operationa
             } else {
                 main.post(() -> {
                     if (stopping) stopSelf();
-                    else requestStop("session ended");
+                    else requestStop("session ended", false);
                 });
             }
+        }
+    }
+
+    private static final String SHARED_HCI_UNAVAILABLE = "SHARED_HCI_UNAVAILABLE:";
+    /** Mirrors {@code RootBluetoothSharedHost.EXIT_SHARED_UNAVAILABLE} in the hal module. */
+    private static final int SHARED_HCI_EXIT_UNAVAILABLE = 4;
+
+    private static String sharedHciReason(String line) {
+        String reason = line.substring(SHARED_HCI_UNAVAILABLE.length()).trim();
+        int facts = reason.indexOf(';');
+        return facts > 0 ? reason.substring(0, facts) : reason;
+    }
+
+    private static boolean sharedHostRefused(Process process) {
+        try {
+            return process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
+                    && process.exitValue() == SHARED_HCI_EXIT_UNAVAILABLE;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
@@ -510,10 +981,41 @@ public final class OperationalWatchService extends Service implements Operationa
             if (encoded.length() > ((BridgeApplicationEventCodec.MAX_FRAME + 2) / 3) * 4) throw new IllegalArgumentException();
             bytes = Base64.decode(encoded, Base64.NO_WRAP);
             try (BridgeApplicationEventCodec.Event event = BridgeApplicationEventCodec.decode(bytes)) {
+                if (NowPlayingCodec.TOPIC.equals(event.topic)) {
+                    if (event.protobufType == 1 && !event.response && active == this && connected && nowPlaying != null) {
+                        byte[] control = event.payload();
+                        try { nowPlaying.control(control); } finally { wipe(control); }
+                    }
+                    return;
+                }
+                if (NativeAutoUnlockWire.topic(event.topic)) {
+                    receiveUnlockEvent(event);
+                    return;
+                }
                 // Use the owned child's current context, never the unscoped durable NPS cache.
                 if (active == this && connected && sessionPairing != null && transportEpoch != null) {
                     BridgeIpcDispatcher.getInstance().observeNativePreferences(event,
                             java.util.UUID.fromString(sessionPairing), transportEpoch, System.currentTimeMillis());
+                }
+                if (CallRelayCodec.TOPIC.equals(event.topic) && !event.response
+                        && (event.protobufType == 0 || event.protobufType == CallRelayCodec.MEDIA_PREPARED_DIAL)
+                        && active == this && connected && transportEpoch != null) {
+                    var epoch = transportEpoch;
+                    byte[] control = event.payload();
+                    try {
+                        if (CallRelayCodec.control(control).type() == 2) {
+                            BridgeOutgoingCalls.place(this, control, epoch,
+                                    event.protobufType == CallRelayCodec.MEDIA_PREPARED_DIAL);
+                        } else if (event.protobufType == 0 && BridgeInCallService.enabled(this)) {
+                            BridgeInCallService.control(control, epoch);
+                        }
+                    } finally { wipe(control); }
+                }
+                if (IdsApplicationRoute.isSmsTopic(event.topic)
+                        && event.protobufType == NativeSmsOutgoingCodec.REQUEST_EVENT && !event.response
+                        && active == this && connected && transportEpoch != null) {
+                    byte[] request = event.payload();
+                    try { smsSender.receive(request); } finally { wipe(request); }
                 }
                 BridgeIpcDispatcher.getInstance().dispatchApplicationMessage(event);
                 log("APPLICATION IPC RX: topic=" + event.topic + " type=" + event.protobufType
@@ -522,6 +1024,31 @@ public final class OperationalWatchService extends Service implements Operationa
         } catch (IllegalArgumentException malformed) {
             log("APPLICATION IPC RX rejected; payload logged=false.");
         } finally { wipe(bytes); }
+    }
+
+    private void receiveUnlockEvent(BridgeApplicationEventCodec.Event event) {
+        var epoch = transportEpoch;
+        if (active != this || !connected || stopping || epoch == null) return;
+        byte[] payload = event.payload(), plain = null, peer = null;
+        try {
+            if (NativeAutoUnlockEnvelope.TOPIC.equals(event.topic)) {
+                HealthDataEventCodec.requireEncryptedDictionary(payload);
+                peer = health.savedHealthPeerKey();
+                plain = identityStore.decryptHealthData(payload, peer);
+                NativeAutoUnlockWire.requirePayload(event.protobufType, plain);
+            }
+            var copy = new BridgeApplicationEventCodec.Event(event.topic, event.protobufType, event.response,
+                    plain == null ? payload : plain);
+            main.post(() -> {
+                try (copy) {
+                    if (!connected || stopping || !epoch.equals(transportEpoch)) return;
+                    if (unlockKeyPreflight != null) unlockKeyPreflight.receive(copy);
+                    if (bluetoothUnlock != null) bluetoothUnlock.application(copy);
+                }
+            });
+        } catch (Exception invalid) {
+            log("WATCH UNLOCK rejected inbound envelope");
+        } finally { wipe(payload); wipe(plain); wipe(peer); }
     }
 
     /** Debug-only same-app hardware probe. It never emits a Watch result or claims native origin. */
@@ -535,7 +1062,7 @@ public final class OperationalWatchService extends Service implements Operationa
                 var request = new FindMyPhoneIpcCodec.Request(epoch,
                         java.util.UUID.nameUUIDFromBytes(token.getBytes(StandardCharsets.UTF_8)).toString(), 1,
                         new FindMyLocalDeviceCodec.PlaySoundRequest(unixMs / 1000.0, behavior),
-                        SystemClock.elapsedRealtime() + 10_000);
+                        BridgeClock.elapsedRealtime() + 10_000);
                 if (!service.phone.phonePingAllowed(request, service.rootInput)) return;
                 String probePair = java.util.UUID.nameUUIDFromBytes(
                         ("PROBE:" + service.sessionPairing).getBytes(StandardCharsets.UTF_8)).toString();
@@ -558,6 +1085,11 @@ public final class OperationalWatchService extends Service implements Operationa
     }
 
     private void operationStatus(BridgeCommandCodec.Status status) {
+        main.post(() -> {
+            if (!status.epoch().equals(transportEpoch)) return;
+            if (unlockKeyPreflight != null) unlockKeyPreflight.receipt(status);
+            if (bluetoothUnlock != null) bluetoothUnlock.receipt(status);
+        });
         AppleWatchNotificationListenerService.operationStatus(status);
         BridgeIpcDispatcher.getInstance().dispatchOperationStatus(status);
         log("OPERATIONAL REQUEST: id=" + status.id() + " stage=" + status.stage()
@@ -565,12 +1097,19 @@ public final class OperationalWatchService extends Service implements Operationa
     }
 
     private void requestStop(String source) {
+        requestStop(source, true);
+    }
+
+    private void requestStop(String source, boolean clearOwnerPreference) {
         if (stopping) return;
         stopping = true;
         main.removeCallbacks(reconnect);
-        getSharedPreferences("watch_operating_mode", MODE_PRIVATE).edit()
-                .putBoolean("operational_service_enabled", false).commit();
-        log("OPERATIONAL SERVICE stop requested: " + source + "; pair retained.");
+        if (clearOwnerPreference) {
+            getSharedPreferences("watch_operating_mode", MODE_PRIVATE).edit()
+                    .putBoolean("operational_service_enabled", false).commit();
+        }
+        log("OPERATIONAL SERVICE stop requested: " + source
+                + "; pair retained; autoResumeCleared=" + clearOwnerPreference + ".");
         publishState(getString(R.string.disconnecting), false);
         if (rootProcess == null) {
             if (!sessionRunning.get()) stopSelf();
@@ -588,11 +1127,26 @@ public final class OperationalWatchService extends Service implements Operationa
     }
 
     @Override public void onDestroy() {
-        requestStop("service destroyed");
+        // System kills, app updates, and shutdowns must preserve owner auto-resume preference;
+        // explicit owner/notification stops already cleared it before onDestroy().
+        requestStop("service destroyed", false);
+        BridgeIpcDispatcher.getInstance().removeNotificationSettingsListener(notificationSettingsListener);
+        BridgeIpcDispatcher.getInstance().removeWatchSettingsListener(watchSettingsListener);
+        synchronized (appliedWatchSettingTimestamps) {
+            appliedWatchSettingTimestamps.clear();
+        }
+        sessionProductType = null;
         try { unregisterReceiver(commandReceiver); } catch (IllegalArgumentException ignored) { }
         main.removeCallbacks(reconnect);
+        main.removeCallbacks(readySync);
         commandExecutor.shutdownNow();
+        if (nowPlaying != null) nowPlaying.close();
         health.close();
+        sms.close();
+        smsSender.close();
+        callHistory.close();
+        contacts.close();
+        clocks.close();
         if (phone != null) phone.close();
         sessionExecutor.shutdown();
         if (active == this) active = null;
@@ -605,9 +1159,10 @@ public final class OperationalWatchService extends Service implements Operationa
 
     @Override public void log(String line) {
         String entry = BridgeJournal.entry(line);
-        CompanionSessionState.log(entry);
         try { BridgeJournal.append(this, entry); }
         catch (IOException error) { android.util.Log.e("WatchBridge", "Journal write failed"); }
+        if (BridgeJournal.isHighFrequencyNoise(entry)) return;
+        CompanionSessionState.log(entry);
         // No Activity reference is retained by the service.
         sendBroadcast(new Intent(UI_EVENT).setPackage(getPackageName()).putExtra("entry", entry)
                 .putExtra("running", !stopping).putExtra("connected", connected));

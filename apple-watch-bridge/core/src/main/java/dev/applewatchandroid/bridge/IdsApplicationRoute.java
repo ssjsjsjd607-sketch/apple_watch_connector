@@ -22,6 +22,9 @@ final class IdsApplicationRoute {
             "com.apple.private.alloy.findmylocaldevice";
     static final String HEALTH_SYNC_SERVICE =
             "com.apple.private.alloy.health.sync.classc";
+    static final String SMS_SERVICE = "com.apple.private.alloy.sms";
+    static final String WATCH_SMS_SERVICE = "com.apple.private.alloy.sms.watch";
+    static final String CALL_HISTORY_SYNC_SERVICE = "com.apple.private.alloy.callhistorysync";
     static final String TELEPHONY_SERVICE =
             "com.apple.private.alloy.telephony";
     static final String TIMESYNC_SERVICE =
@@ -30,9 +33,13 @@ final class IdsApplicationRoute {
             "com.apple.private.alloy.clockface.sync";
     static final String TIMEZONESYNC_SERVICE =
             "com.apple.private.alloy.timezonesync";
+    static final String APP_SYNC_CONDUIT_SERVICE =
+            "com.apple.private.alloy.appsyncconduit.v2";
 
     final String topic;
     final int idsPriority;
+    static final String SIRI_DEVICE_SERVICE = "com.apple.private.alloy.siri.device";
+
     final int idsProtectionClass;
     final String utunConnectionName;
     final IdsServiceConnectorName serviceConnectorName;
@@ -41,10 +48,14 @@ final class IdsApplicationRoute {
     private IdsApplicationRoute(
             String topic,
             int idsProtectionClass) {
+        this(topic, idsProtectionClass,
+                NativeAddressBookSyncCodec.TOPIC.equals(topic) || CALL_HISTORY_SYNC_SERVICE.equals(topic)
+                        ? IdsUtunConnectionName.PRIORITY_DEFAULT : IdsUtunConnectionName.PRIORITY_URGENT);
+    }
+
+    private IdsApplicationRoute(String topic, int idsProtectionClass, int priority) {
         this.topic = topic;
-        idsPriority =
-                IdsUtunConnectionName
-                        .PRIORITY_URGENT;
+        idsPriority = priority;
         this.idsProtectionClass =
                 idsProtectionClass;
         utunConnectionName =
@@ -62,8 +73,20 @@ final class IdsApplicationRoute {
                                 serviceConnectorName);
     }
 
+    static IdsApplicationRoute counterpartCatalog() {
+        return new IdsApplicationRoute(APP_SYNC_CONDUIT_SERVICE, IdsUtunConnectionName.PROTECTION_CLASS_C,
+                IdsUtunConnectionName.PRIORITY_DEFAULT);
+    }
+
+    static boolean isSmsTopic(String topic) {
+        return SMS_SERVICE.equals(topic) || WATCH_SMS_SERVICE.equals(topic);
+    }
+
     static IdsApplicationRoute forTopic(
             String topic) {
+        if (NativeMapsCompanionCodec.TOPIC.equals(topic)) {
+            return new IdsApplicationRoute(topic, IdsUtunConnectionName.PROTECTION_CLASS_C, IdsUtunConnectionName.PRIORITY_DEFAULT);
+        }
         if (NanoRegistryPropertyCodec
                 .CLASS_D_SERVICE
                 .equals(
@@ -77,6 +100,11 @@ final class IdsApplicationRoute {
                 || TIMESYNC_SERVICE.equals(topic)
                 || TIMEZONESYNC_SERVICE.equals(topic)
                 || CLOCKFACE_SYNC_SERVICE.equals(topic)
+                || NativePairedUnlockStatus.TOPIC.equals(topic)
+                || NativeAutoUnlockWire.KEY_TOPIC.equals(topic)
+                || SoftwareUpdateCodec.TOPIC.equals(topic)
+                || isSmsTopic(topic)
+                || CallRelayCodec.TOPIC.equals(topic)
                 || FIND_MY_LOCAL_SERVICE.equals(topic)) {
             return new IdsApplicationRoute(
                     topic,
@@ -97,8 +125,14 @@ final class IdsApplicationRoute {
                         topic)
                 || HEALTH_SYNC_SERVICE.equals(
                         topic)
+                || NowPlayingCodec.TOPIC.equals(topic)
+                || NativeAddressBookSyncCodec.TOPIC.equals(topic)
+                || CALL_HISTORY_SYNC_SERVICE.equals(topic)
+                || NativeAutoUnlockEnvelope.TOPIC.equals(topic)
                 || WifiNetworkSyncCodec.TOPIC.equals(topic)
+                || SIRI_DEVICE_SERVICE.equals(topic)
                 || SysdiagnoseArchiveInventory.TOPIC.equals(topic)
+                || APP_SYNC_CONDUIT_SERVICE.equals(topic)
                 || TELEPHONY_SERVICE.equals(
                         topic)) {
             return new IdsApplicationRoute(

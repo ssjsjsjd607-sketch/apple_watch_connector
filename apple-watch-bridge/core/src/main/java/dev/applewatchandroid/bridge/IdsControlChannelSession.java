@@ -25,14 +25,17 @@ final class IdsControlChannelSession
     private final UUID localInstanceId;
     private final UUID localDeviceId;
     private final boolean directMessagingSupported;
-    private final IdsControlChannelCodec.StreamDecoder decoder =
+    private final int firstLocalStreamId;
+    private IdsControlChannelCodec.StreamDecoder decoder =
             new IdsControlChannelCodec.StreamDecoder();
-    private final IdsServiceMapState serviceMap;
+    private IdsServiceMapState serviceMap;
 
     private RemoteHello remoteHello;
     private boolean localHelloSent;
+    private boolean reconnected;
     private boolean poisoned;
     private boolean closed;
+    private CompanionProtocolProfile profile = CompanionProtocolProfile.IOS_26_6;
 
     private IdsControlChannelSession(
             UUID localInstanceId,
@@ -50,6 +53,8 @@ final class IdsControlChannelSession
                 localDeviceId;
         this.directMessagingSupported =
                 directMessagingSupported;
+        this.firstLocalStreamId =
+                firstLocalStreamId;
         serviceMap =
                 new IdsServiceMapState(
                         firstLocalStreamId);
@@ -95,12 +100,10 @@ final class IdsControlChannelSession
         }
         localHelloSent = true;
         IdsControlChannelCodec.HelloMessage hello =
-                IosCompanionProfile26_6.hello(
+                profile.hello(
                         localInstanceId,
                         localDeviceId,
-                        false,
-                        directMessagingSupported,
-                        true);
+                        directMessagingSupported);
         try {
             return IdsControlChannelCodec.encodeFramed(
                     hello);
@@ -140,6 +143,13 @@ final class IdsControlChannelSession
                     remoteHello =
                             new RemoteHello(
                                     hello);
+                    if (reconnected
+                            && serviceMap.remoteInstanceId() != null
+                            && !serviceMap.remoteInstanceId().equals(hello.instanceId)) {
+                        serviceMap.close();
+                        serviceMap = new IdsServiceMapState(firstLocalStreamId);
+                    }
+                    reconnected = false;
                     serviceMap.observeRemoteInstance(
                             hello.instanceId);
                 }
@@ -183,11 +193,11 @@ final class IdsControlChannelSession
         }
         long overlapMin =
                 Math.max(
-                        IosCompanionProfile26_6.MIN_COMPATIBILITY_VERSION,
+                        profile.minimum,
                         remoteHello.minCompatibilityVersion);
         long overlapMax =
                 Math.min(
-                        IosCompanionProfile26_6.MAX_COMPATIBILITY_VERSION,
+                        profile.maximum,
                         remoteHello.maxCompatibilityVersion);
         if (overlapMin <= overlapMax) {
             return Compatibility.MATCHED;
@@ -204,6 +214,13 @@ final class IdsControlChannelSession
         return serviceMap;
     }
 
+    synchronized IdsControlChannelSession useProfile(CompanionProtocolProfile selected) {
+        requireUsable();
+        if (selected == null || localHelloSent || remoteHello != null) throw new IllegalStateException("IDS profile is frozen");
+        profile = selected;
+        return this;
+    }
+
     private void requireUsable() {
         if (closed) {
             throw new IllegalStateException(
@@ -213,6 +230,23 @@ final class IdsControlChannelSession
             throw new IllegalStateException(
                     "IDS control session is poisoned");
         }
+    }
+
+    /**
+     * Replaces the TCP connector while keeping the IDS peer session.
+     *
+     * <p>Native IDSUTunDeliveryController owns the local instance and the
+     * dynamic service map above individual connectors. Data lanes that
+     * survive a control reconnect keep using their advertised stream IDs, so
+     * only the byte decoder and the per-connector Hello exchange reset.</p>
+     */
+    synchronized void resetConnection() {
+        requireUsable();
+        decoder.close();
+        decoder = new IdsControlChannelCodec.StreamDecoder();
+        remoteHello = null;
+        localHelloSent = false;
+        reconnected = true;
     }
 
     synchronized boolean localHelloSent() {

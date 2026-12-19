@@ -2,6 +2,7 @@ package dev.applewatchandroid.bridge;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -14,8 +15,7 @@ import org.junit.Test;
 
 public final class BinaryPropertyListCodecTest {
     @Test public void independentPlistlibNullValuesSurviveSnapshotsWithoutLooseningWireDictionary() throws Exception {
-        byte[] independent = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(
-                "src/test/resources/plist-399-null-values.bin"));
+        byte[] independent = BridgeTestResources.readBytes("plist-399-null-values.bin");
         var expected = new LinkedHashMap<String, Object>();
         expected.put("nullable", null);
         expected.put("items", java.util.Arrays.asList(null, 3L, Map.of("enabled", true)));
@@ -34,8 +34,7 @@ public final class BinaryPropertyListCodecTest {
     @Test public void independentPlistlibUnsignedWidthsAndSignedEightByteIntegersRoundTrip() throws Exception {
         List<Long> expected = List.of(0L, 127L, 128L, 255L, 256L, 32768L, 65535L, 65536L,
                 2147483648L, 4294967295L, -1L, Long.MIN_VALUE, Long.MAX_VALUE);
-        byte[] independent = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(
-                "src/test/resources/plist-355-integer-widths.bin"));
+        byte[] independent = BridgeTestResources.readBytes("plist-355-integer-widths.bin");
         assertEquals(expected, AppleBinaryPropertyList.decode(independent));
         assertArrayEquals(independent, AppleBinaryPropertyList.encode(expected));
         assertEquals(expected, AppleBinaryPropertyList.decode(AppleBinaryPropertyList.encode(expected)));
@@ -89,14 +88,14 @@ public final class BinaryPropertyListCodecTest {
     @Test
     public void decodesIndependentPythonPlistlibCompletionVectors() {
         byte[] watchState =
-                hex(
+                BridgeTestBytes.hex(
                         "62706c6973743030d30102030405065776657273696f6e"
                                 + "5f101173796e6350726f677265737353746174655e676c"
                                 + "6f62616c50726f6772657373100110031064080f172b3a"
                                 + "3c3e000000000000010100000000000000070000000000"
                                 + "0000000000000000000040");
         byte[] clientState =
-                hex(
+                BridgeTestBytes.hex(
                         "62706c6973743030d401020304050607085776657273696f"
                                 + "6e5f101173796e6350726f677265737353746174655f10"
                                 + "0f73796e6353657373696f6e547970655d6d6967726174"
@@ -159,20 +158,110 @@ public final class BinaryPropertyListCodecTest {
                         .isEmpty());
     }
 
-    private static byte[] hex(
-            String value) {
-        byte[] result =
-                new byte[value.length() / 2];
-        for (int index = 0;
-                index < result.length;
-                index++) {
-            result[index] =
-                    (byte) Integer.parseInt(
-                            value.substring(
-                                    index * 2,
-                                    index * 2 + 2),
-                            16);
+    @Test
+    public void negativeIntegersAlwaysEncodeAsEightByteSignedAndShortWidthsDecodeUnsigned() {
+        // Negative values must ALWAYS use 0x13 (8-byte signed BE), matching Apple CFBinaryPList.c.
+        for (long negative : new long[]{-1L, -128L, -32768L, Integer.MIN_VALUE, Long.MIN_VALUE}) {
+            byte[] encoded = BinaryPropertyListCodec.encodeIntegerRoot(negative);
+            assertEquals("Negative " + negative + " must use 0x13 marker", 0x13, encoded[8] & 0xff);
+            assertEquals(50, encoded.length);
+            assertEquals(negative, BinaryPropertyListCodec.decodeIntegerRoot(encoded));
         }
-        return result;
+        // Exact wire check for -1 (critical for OnWakeTimeoutSeconds = -1).
+        byte[] minusOne = BinaryPropertyListCodec.encodeIntegerRoot(-1L);
+        assertArrayEquals(
+                new byte[]{0x13, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff,
+                        (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff},
+                java.util.Arrays.copyOfRange(minusOne, 8, 17));
+
+        // Non-negative widths must be unsigned power-of-two (1, 2, 4, 8) without sign extension.
+        record WidthCase(long value, int expectedMarker) { }
+        for (WidthCase tc : List.of(
+                new WidthCase(0L, 0x10),
+                new WidthCase(127L, 0x10),
+                new WidthCase(128L, 0x10),
+                new WidthCase(255L, 0x10),
+                new WidthCase(256L, 0x11),
+                new WidthCase(32768L, 0x11),
+                new WidthCase(65535L, 0x11),
+                new WidthCase(65536L, 0x12),
+                new WidthCase(2147483648L, 0x12),
+                new WidthCase(0xFFFF_FFFFL, 0x12),
+                new WidthCase(0x1_0000_0000L, 0x13),
+                new WidthCase(Long.MAX_VALUE, 0x13))) {
+            byte[] encoded = BinaryPropertyListCodec.encodeIntegerRoot(tc.value);
+            assertEquals("Wrong marker for " + tc.value, tc.expectedMarker, encoded[8] & 0xff);
+            assertEquals(tc.value, BinaryPropertyListCodec.decodeIntegerRoot(encoded));
+        }
+
+        // Dictionary scalars must also preserve unsigned 1/2/4-byte and signed 8-byte integers.
+        LinkedHashMap<String, Object> dict = new LinkedHashMap<>();
+        dict.put("neg", -1L);
+        dict.put("u8", 255L);
+        dict.put("u16", 65535L);
+        dict.put("u32", 0xFFFF_FFFFL);
+        dict.put("min", Long.MIN_VALUE);
+        assertEquals(dict, BinaryPropertyListCodec.decodeDictionary(BinaryPropertyListCodec.encodeDictionary(dict)));
+
+        // Non-integer roots must fail closed in decodeIntegerRoot.
+        assertThrows(IllegalArgumentException.class,
+                () -> BinaryPropertyListCodec.decodeIntegerRoot(BinaryPropertyListCodec.encodeBoolean(true)));
+        assertThrows(IllegalArgumentException.class,
+                () -> BinaryPropertyListCodec.decodeIntegerRoot(BinaryPropertyListCodec.encodeStringRoot("1")));
+        assertThrows(IllegalArgumentException.class,
+                () -> BinaryPropertyListCodec.decodeIntegerRoot(BinaryPropertyListCodec.encodeFloatRoot(1.0f)));
+    }
+
+    @Test
+    public void floatAndDoubleRootsRoundTripWidenIntegersAndRejectNonFinite() {
+        byte[] f075 = BinaryPropertyListCodec.encodeFloatRoot(0.75f);
+        assertEquals(0x22, f075[8] & 0xff);
+        assertArrayEquals(new byte[]{0x22, 0x3f, 0x40, 0x00, 0x00},
+                java.util.Arrays.copyOfRange(f075, 8, 13));
+        assertEquals(0.75, BinaryPropertyListCodec.decodeRealRoot(f075), 0.0);
+
+        byte[] d05 = BinaryPropertyListCodec.encodeDoubleRoot(0.5);
+        assertEquals(0x23, d05[8] & 0xff);
+        assertEquals(0.5, BinaryPropertyListCodec.decodeRealRoot(d05), 0.0);
+
+        byte[] dNeg = BinaryPropertyListCodec.encodeDoubleRoot(-123.625);
+        assertEquals(-123.625, BinaryPropertyListCodec.decodeRealRoot(dNeg), 0.0);
+
+        // CFNumber may serialize integral floats (0 or 1) as bplist integers; decodeRealRoot widens them.
+        assertEquals(0.0, BinaryPropertyListCodec.decodeRealRoot(BinaryPropertyListCodec.encodeIntegerRoot(0L)), 0.0);
+        assertEquals(1.0, BinaryPropertyListCodec.decodeRealRoot(BinaryPropertyListCodec.encodeIntegerRoot(1L)), 0.0);
+        assertEquals(-1.0, BinaryPropertyListCodec.decodeRealRoot(BinaryPropertyListCodec.encodeIntegerRoot(-1L)), 0.0);
+        // Exact IEEE-754 double integer bounds: +/- 2^53 succeed, +/- (2^53 + 1) fail closed.
+        long maxExactDoubleInt = 1L << 53;
+        assertEquals((double) maxExactDoubleInt,
+                BinaryPropertyListCodec.decodeRealRoot(BinaryPropertyListCodec.encodeIntegerRoot(maxExactDoubleInt)), 0.0);
+        assertEquals((double) -maxExactDoubleInt,
+                BinaryPropertyListCodec.decodeRealRoot(BinaryPropertyListCodec.encodeIntegerRoot(-maxExactDoubleInt)), 0.0);
+        assertThrows(IllegalArgumentException.class,
+                () -> BinaryPropertyListCodec.decodeRealRoot(BinaryPropertyListCodec.encodeIntegerRoot(maxExactDoubleInt + 1L)));
+        assertThrows(IllegalArgumentException.class,
+                () -> BinaryPropertyListCodec.decodeRealRoot(BinaryPropertyListCodec.encodeIntegerRoot(-maxExactDoubleInt - 1L)));
+
+        // Reject NaN/Infinity on encode.
+        assertThrows(IllegalArgumentException.class, () -> BinaryPropertyListCodec.encodeFloatRoot(Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> BinaryPropertyListCodec.encodeFloatRoot(Float.POSITIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class, () -> BinaryPropertyListCodec.encodeFloatRoot(Float.NEGATIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class, () -> BinaryPropertyListCodec.encodeDoubleRoot(Double.NaN));
+        assertThrows(IllegalArgumentException.class, () -> BinaryPropertyListCodec.encodeDoubleRoot(Double.POSITIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class, () -> BinaryPropertyListCodec.encodeDoubleRoot(Double.NEGATIVE_INFINITY));
+
+        // Reject NaN/Infinity on decode (crafted valid bplist00 with IEEE-754 float NaN 0x7FC00000).
+        byte[] craftedNan = f075.clone();
+        craftedNan[9] = 0x7f;
+        craftedNan[10] = (byte) 0xc0;
+        craftedNan[11] = 0x00;
+        craftedNan[12] = 0x00;
+        assertThrows(IllegalArgumentException.class, () -> BinaryPropertyListCodec.decodeRealRoot(craftedNan));
+
+        // Reject non-numeric roots on decodeRealRoot.
+        assertThrows(IllegalArgumentException.class,
+                () -> BinaryPropertyListCodec.decodeRealRoot(BinaryPropertyListCodec.encodeBoolean(false)));
+        assertThrows(IllegalArgumentException.class,
+                () -> BinaryPropertyListCodec.decodeRealRoot(BinaryPropertyListCodec.encodeStringRoot("0.5")));
     }
 }
